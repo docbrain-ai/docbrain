@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <strong>What one person learns, the whole company keeps.</strong><br/>
-  Someone on your team figures out why a deploy keeps breaking. Months later, someone on another team runs into the same problem. They have no way to know it was already solved, and neither does their coding agent, so it suggests the fix that was already tried and dropped. DocBrain saves those decisions where they happen (in your agent sessions, pull requests, chat threads, incidents and deploys) and shows them to the next person or agent who works on that code, before they change it. Every answer links to its source, gets flagged when the source changes, and can be exported as a file anyone can check offline. Self-hosted, and read-only against your systems.
+  <strong>Decision guardrails for coding agents.</strong><br/>
+  Your coding agent doesn't know why your code is the way it is, or that the doc it just trusted went stale. DocBrain does, and stops it. It keeps the decisions behind your code where they happen (agent sessions, pull requests, chat threads, incidents and deploys), re-checks their premises between sessions, and shows them to the next person or agent before they change that code. Every answer links to its source, gets flagged when the source changes, and can be exported as a file anyone can check offline. Self-hosted, and read-only against your systems.
 </p>
 
 <p align="center">
