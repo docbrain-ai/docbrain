@@ -1,6 +1,6 @@
 site_name: DocBrain Docs
 site_url: https://docbrainapi.com/docs
-site_description: "Knowledge that compounds: capture what your organization learns at the source, keep it accurate, and cite every claim."
+site_description: "Decision guardrails for coding agents: connect team decisions outside the repository, re-check their premises between sessions, and deliver them before code changes."
 repo_url: https://github.com/docbrain-ai/docbrain
 repo_name: docbrain-ai/docbrain
 edit_uri: edit/main/docs/
@@ -43,41 +43,42 @@ theme:
 
 nav:
   - Home: index.md
-  - Getting Started:
+  - Getting started:
     - Quickstart: quickstart.md
+    - Coding agents: agents.md
+    - CLI reference: cli.md
     - Configuration: configuration.md
-    - LLM Providers: providers.md
-    - Rerank Providers: rerank-providers.md
-  - Core Concepts:
+    - LLM providers: providers.md
+  - Decision guardrails:
+    - Premise checks: premises.md
+    - Ingestion guide: ingestion.md
+    - External connectors: connectors.md
+    - Offline evidence bundles: evidence.md
     - Architecture: architecture.md
-    - Knowledge Intelligence: knowledge-intelligence.md
-    - Autopilot: autopilot.md
-    - Generate (Grounded Docs): generate.md
-    - Governance: governance.md
-    - Data Retention: data-retention.md
-    - How DocBrain Earns Trust: trust.md
-    - Offline Evidence Bundles: evidence.md
-    - Premise Monitors (Living Claims): premises.md
-    - Style Policy: style-policy.md
-    - Review Workflows: reviews.md
-    - Learning Pipeline: learning.md
-  - Integrations:
-    - Ingestion Guide: ingestion.md
-    - External Connectors: connectors.md
-    - MCP Tool Platform: mcp-tools.md
-    - Coding Agents: agents.md
-    - Slack: slack.md
-    - GitLab Capture: gitlab-capture.md
-    - Confluence Webhook: confluence-webhook.md
-  - Deployment:
+    - How DocBrain earns trust: trust.md
+  - Deployment and security:
     - Kubernetes: kubernetes.md
-    - RBAC & SSO: rbac.md
-    - Access Control (ACL): access-control.md
-    - 'Runbook: MCP Shadow Run': runbooks/mcp-shadow-run.md
-  - Security:
-    - 'Slack DM Privacy Policy': security/slack-dm-policy.md
-  - Reference:
-    - API Reference: api-reference.md
+    - Access control: access-control.md
+    - RBAC: rbac.md
+    - Single sign-on (SSO): sso.md
+    - Data retention: data-retention.md
+    - 'Runbook: MCP shadow run': runbooks/mcp-shadow-run.md
+    - 'Slack DM privacy policy': security/slack-dm-policy.md
+  - Also in DocBrain:
+    - API reference: api-reference.md
+    - MCP tool platform: mcp-tools.md
+    - Knowledge intelligence: knowledge-intelligence.md
+    - Slack: slack.md
+    - GitLab capture: gitlab-capture.md
+    - Confluence webhook: confluence-webhook.md
+    - Autopilot: autopilot.md
+    - Generate: generate.md
+    - Governance: governance.md
+    - Review workflows: reviews.md
+    - Style policy: style-policy.md
+    - Learning pipeline: learning.md
+    - Rerank providers: rerank-providers.md
+    - Chunking: chunking.md
 
 markdown_extensions:
   - admonition

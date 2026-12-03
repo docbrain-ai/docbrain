@@ -1,30 +1,20 @@
-# Coding Agents — Knowledge That Compounds Across People
+# Coding agents
 
-Someone works out why a thing is the way it is. Six weeks later a person on
-another team, who has never met them, opens that file — and has no way to know it
-was ever worked out. Neither does their agent, which proposes the approach that
-was already ruled out.
+When a team agrees on a constraint in a pull request, a Slack thread, or a debugging session, that reason usually stays outside the repository. The next person or coding agent to edit the file only sees the code in git, so the agent can propose a change your team already ruled out.
 
-That is not a session-memory problem and a rules file does not fix it. A
-`CLAUDE.md` holds what you remembered to write, in your repo, for your agent: it
-does not cross people, it does not expire when the system changes, and it carries
-no source anyone can check. Your coding agent is, however, the best instrument
-for both halves of the actual fix — it is present at the second the knowledge is
-created, and it is the thing asking for it at the moment of the next change.
+A static `CLAUDE.md` file only covers what someone remembered to write down in one repo, and nothing checks whether those statements stay true when upstream config changes. DocBrain gives your coding agent `docbrain_context` to check existing decisions and premise warnings before editing a file, and a capture skill to save new decisions once you approve the draft.
 
-Your coding agent already has DocBrain's tools. DocBrain serves twelve of them over MCP to Claude Code, Cursor and any MCP-compatible editor, from one address on your server; the tool code is MIT-licensed in [`crates/docbrain-mcp`](https://github.com/docbrain-ai/docbrain/tree/main/crates/docbrain-mcp). These five are the ones this page's workflow uses; the [full table](#all-twelve-tools) is at the end:
+DocBrain serves twelve MCP tools to Claude Code, Cursor, VS Code, and any MCP-compatible editor from one address on your server; the client code is MIT licensed in [`crates/docbrain-mcp`](https://github.com/docbrain-ai/docbrain/tree/main/crates/docbrain-mcp). Five tools drive the core agent workflow, and the [full table](#all-twelve-tools) is at the end:
 
 | Tool | Direction | What it does |
 |------|-----------|--------------|
-| `docbrain_context` | read | What the org already knows about the files you are about to change — decisions, caveats and constraints captured against those exact paths, with a warning first if any of it has since gone stale |
-| `docbrain_ask` | read | Cited answers from your org's memory, in the editor |
-| `docbrain_suggest_capture` | read | Checks whether documentation gaps exist for a file or function |
-| `docbrain_annotate` | write | Files a knowledge fragment (a decision, fix, or caveat) tied to a file and line range |
-| `docbrain_commit_capture` | write | Captures the *why* behind a change at commit time |
+| `docbrain_context` | read | Returns what your organization already decided about the files you're about to edit, with dated warnings first when a premise has broken |
+| `docbrain_annotate` | write | Saves a decision, fix, or caveat tied to a file and checkable premises |
+| `docbrain_commit_capture` | write | Captures the reason behind a change at commit time |
+| `docbrain_suggest_capture` | read | Checks whether documentation gaps exist around a file or function |
+| `docbrain_ask` | read | Answers open questions across your connected sources with citations right in the editor |
 
-Most teams wire these up and only ever use `ask`. The write path is where the leverage is: **the moment your agent helps you fix something is the one moment the knowledge exists, is fresh, and costs nothing to keep.** Sessions end, terminal scrollback dies, and the fix your agent found never reaches the teammate who hits the same error next month — unless the agent files it.
-
-The missing piece is not a feature. It's standing instructions — and a skill that carries them, so nobody has to remember to write them.
+Most teams start with `docbrain_context` before edits and the capture skill during debugging: when you and your agent find a fix, the reason and its premises are still in front of you, and saving it takes one approval.
 
 ## Setup
 

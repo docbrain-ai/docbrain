@@ -1,95 +1,45 @@
 # Contributing to DocBrain
 
-Thank you for your interest in contributing to DocBrain. This document provides guidelines and information for contributors.
+Thank you for contributing to DocBrain. Code pull requests are welcome across all open-source components in this repository:
 
-> **Note:** The client tooling source ([`crates/docbrain-cli`](crates/docbrain-cli), [`crates/docbrain-mcp`](crates/docbrain-mcp)) is published in this repo and accepts code PRs — build with `cargo build --workspace`. The DocBrain server is distributed as pre-built Docker images and deployment artifacts; its source is not yet published. Server-side contributions are welcome as documentation, configuration, Helm charts, and bug reports against the published artifacts.
+- Client, evaluator, and verification crates in [`crates/`](crates/) (`docbrain-knowledge`, `docbrain-mcp`, `docbrain-cli`, and `docbrain-evidence`)
+- The Claude Code plugin and its evaluation suite in [`plugins/docbrain/`](plugins/docbrain/) and [`plugin-evals/`](plugin-evals/)
+- Deployment charts, Compose files, setup scripts, and documentation in [`helm/`](helm/), [`scripts/`](scripts/), and [`docs/`](docs/)
 
-## How to Contribute
+The DocBrain server ships as container images under the [Business Source License 1.1](LICENSE-SERVER), so server-side contributions take the form of bug reports, configuration improvements, and documentation.
 
-### Reporting Bugs
+## Reporting bugs
 
-Before filing a bug report, please check [existing issues](https://github.com/docbrain-ai/docbrain/issues) to avoid duplicates.
+Check [existing issues](https://github.com/docbrain-ai/docbrain/issues) first, then open an issue with:
 
-When filing a bug report, include:
+- The DocBrain version (`docbrain version`, `helm list`, or the image tag in `docker-compose.yml`)
+- Your OS, Docker or Kubernetes version, and LLM provider
+- The steps to reproduce the problem, what happened, and what you expected
+- Relevant logs with API keys and secrets removed
 
-- **DocBrain version** (from `docker compose exec server docbrain --version` or the release tag)
-- **Environment** (OS, Docker version, Kubernetes version if applicable)
-- **LLM provider and model** in use
-- **Steps to reproduce** the issue
-- **Expected behavior** vs. **actual behavior**
-- **Relevant logs** (redact any API keys or sensitive data)
+## Submitting a pull request
 
-### Requesting Features
+1. Fork the repository and create a branch from `main`.
+2. Make your change and verify it locally:
+   - For Rust crates, run `cargo test --workspace` from the repository root.
+   - For Helm or Compose changes, run `helm lint helm/docbrain` or `docker compose config`.
+   - For documentation, check that relative links resolve and Markdown renders cleanly.
+3. Use a concise commit message in `type: description` format (`docs:`, `fix:`, `feat:`, or `chore:`), such as `docs: clarify Cursor MCP environment variable` or `fix(helm): quote ingress annotation value`.
+4. Open a pull request explaining what changed and why.
 
-Feature requests are welcome. Please open an issue with:
+## Running DocBrain locally
 
-- A clear description of the problem the feature would solve
-- Your proposed solution (if any)
-- Any alternatives you have considered
-
-### Documentation Improvements
-
-Documentation improvements are highly valued. You can contribute by:
-
-- Fixing typos, broken links, or unclear instructions
-- Adding examples or use cases
-- Improving configuration guides
-- Translating documentation
-
-### Submitting Changes
-
-1. **Fork** the repository and create a feature branch from `main`
-2. **Make your changes** with clear, descriptive commit messages
-3. **Verify your changes** — for docs, check that links resolve and Markdown renders correctly; for Helm/config changes, validate with `helm lint` or `docker compose config`
-4. **Submit a pull request** with a description of what changed and why
-
-#### Commit Messages
-
-Follow conventional commit format:
-
-```
-type(scope): description
-
-[optional body]
-```
-
-Types: `docs`, `fix`, `chore`, `feat` (for config/Helm changes)
-
-Examples:
-- `docs: clarify Slack integration setup steps`
-- `docs(ingestion): add Microsoft Teams prerequisites`
-- `fix(helm): correct service port in values.yaml`
-- `chore: update .env.example with new provider options`
-
-#### Pull Request Process
-
-1. Ensure your PR description clearly explains the change and links to any related issues
-2. Update documentation if your change affects user-facing behavior
-3. A maintainer will review your PR and may request changes
-4. Once approved, a maintainer will merge your PR
-
-## Local Deployment
-
-To run DocBrain locally for testing documentation or configuration changes:
+Start a local stack to test configuration or integration changes:
 
 ```bash
 git clone https://github.com/docbrain-ai/docbrain.git && cd docbrain
-cp .env.example .env
-# Edit .env with your configuration
-touch config/local.yaml   # your YAML settings (sources); compose mounts it, so it must exist before up
-docker compose up -d
+./scripts/setup.sh
 ```
 
-See the [Quickstart Guide](docs/quickstart.md) for detailed setup instructions.
+See the [quickstart](docs/quickstart.md) for manual Docker Compose options and local Ollama setup.
 
-## Code of Conduct
+## Security, conduct, and license
 
-All contributors are expected to follow our [Code of Conduct](CODE_OF_CONDUCT.md). Please report unacceptable behavior to [conduct@docbrainapi.com](mailto:conduct@docbrainapi.com).
+Report security vulnerabilities privately by following [SECURITY.md](SECURITY.md); don't open a public issue. All contributors follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## License
-
-By contributing to DocBrain, you agree that your contributions will be licensed under the [MIT License](LICENSE) that covers this repository. The DocBrain server binaries and container images are distributed separately under the [Business Source License 1.1](LICENSE-SERVER).
-
-## Questions?
-
-If you have questions about contributing, please open a [GitHub Discussion](https://github.com/docbrain-ai/docbrain/discussions) or reach out at [hello@docbrainapi.com](mailto:hello@docbrainapi.com).
+Contributions to this repository are licensed under the [MIT License](LICENSE). For questions, open a [GitHub Discussion](https://github.com/docbrain-ai/docbrain/discussions) or email [hello@docbrainapi.com](mailto:hello@docbrainapi.com).

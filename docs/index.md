@@ -4,93 +4,74 @@ hide:
   - toc
 ---
 
-# DocBrain Documentation
+# DocBrain documentation
 
-**Organizational memory is lost at the source. That is where DocBrain captures it.**
+**Decision guardrails for coding agents.**
 
-DocBrain captures what your organization learns at the moment it is learned — from tickets, threads, incidents, support conversations and code changes — then scores it, routes it through review, and keeps it accurate as reality moves. Every answer cites the claim it came from, and says so plainly when your record has no answer.
+Your coding agent doesn't know why your code is the way it is, or that the doc it just trusted went stale. DocBrain connects the decisions behind your code where they happen (Slack, pull requests, Confluence, Jira, PagerDuty, agent sessions, and open plugins), re-checks their premises between sessions, and shows them before an edit and on every pull request.
 
 ---
 
 <div class="doc-grid" markdown>
 
 <div class="doc-card" markdown>
-### :material-rocket-launch: Quickstart
-Get DocBrain running locally in under 5 minutes.
+### Quickstart
+Start DocBrain locally with `./scripts/setup.sh` and Ollama or a cloud model in 5 minutes.
 
-[:material-arrow-right: Get started](quickstart.md)
+[Open the quickstart](quickstart.md)
 </div>
 
 <div class="doc-card" markdown>
-### :material-cog: Configuration
-Environment variables, YAML config, and secrets management.
+### Coding agents
+Connect Claude Code, Cursor, or VS Code so your agent calls `docbrain_context` before editing files.
 
-[:material-arrow-right: Configure](configuration.md)
+[Connect your coding agent](agents.md)
 </div>
 
 <div class="doc-card" markdown>
-### :material-brain: Architecture
-System design, data flow, quality pipeline, and storage.
+### Premise checks
+See how DocBrain re-checks the facts a decision depends on (`holds`, `broken`, `uncheckable`, `dormant`).
 
-[:material-arrow-right: Learn more](architecture.md)
+[Read premise checks](premises.md)
 </div>
 
 <div class="doc-card" markdown>
-### :material-api: API Reference
-Full REST API documentation with request/response schemas.
+### Sources and connectors
+Ingest read-only from 13 built-in systems or connect external tools with the Connector SDK.
 
-[:material-arrow-right: API docs](api-reference.md)
+[Connect your sources](ingestion.md)
 </div>
 
 <div class="doc-card" markdown>
-### :material-kubernetes: Kubernetes
-Helm chart deployment for production environments.
+### Kubernetes and configuration
+Deploy with the official Helm chart (`500m` CPU / `2 GiB` default PostgreSQL request) and configure providers.
 
-[:material-arrow-right: Deploy](kubernetes.md)
+[Deploy on Kubernetes](kubernetes.md)
 </div>
 
 <div class="doc-card" markdown>
-### :material-shield-lock: RBAC & SSO
-GitHub, GitLab, and OIDC SSO with role-based access control.
+### Access control and SSO
+Preserve Confluence, Slack, and repository permissions with four-role RBAC and OIDC/GitHub/GitLab sign-in.
 
-[:material-arrow-right: Security](rbac.md)
+[Configure permissions](access-control.md)
 </div>
 
 </div>
 
 ---
 
-## What makes DocBrain different?
+## How DocBrain works
 
-Other tools help you search what was already documented. DocBrain captures what your organization actually learned — the decisions, the caveats, the procedures and the context around them — from PRs, Slack threads, CI pipelines, and IDE sessions, and flags that knowledge when something newer contradicts it.
+1. Decisions enter read-only from Slack, GitHub, GitLab, Confluence, Jira, PagerDuty, and [custom connectors](connectors.md), or when you say "capture this" in an agent session and approve the draft.
+2. Between sessions, DocBrain re-checks each decision's premises against its upstream source and marks broken premises with the date and new value.
+3. Before an edit and on every pull request, DocBrain shows active decisions and dated warnings, warning by default or blocking when configured, and syncs open `.knowledge/` Markdown records for offline evaluation.
 
-**Documentation is one output. Organizational memory is the product.**
+## Navigate by task
 
-```
-Developer merges a PR           → DocBrain extracts decisions, caveats, procedures
-Team discusses in Slack          → DocBrain distills fragments from the conversation
-CI pipeline deploys              → DocBrain captures deployment context and changes
-Engineer annotates in their IDE  → DocBrain links knowledge to the exact code location
-
-     Fragments accumulate → Quality scored → Clusters detected → Docs composed
-                                                                      ↓
-                              Review workflow → Style checks → Published
-```
-
-## Explore
-
-| Guide | Description |
-|-------|-------------|
-| [Quickstart](quickstart.md) | Running locally in 5 minutes |
-| [Configuration](configuration.md) | All environment variables and options |
-| [LLM Providers](providers.md) | 14 supported providers including fully-local Ollama |
-| [Ingestion](ingestion.md) | Connecting 13+ knowledge sources |
-| [External Connectors](connectors.md) | Build custom connectors for any knowledge source |
-| [Governance](governance.md) | Space ownership, SLAs, breach detection, dashboards |
-| [Data Retention](data-retention.md) | Remove old tickets and pull requests by age, per source type |
-| [Review Workflows](reviews.md) | Multi-stage approval pipelines for documentation |
-| [Knowledge Intelligence](knowledge-intelligence.md) | Graph, analytics, predictive intelligence |
-| [Autopilot](autopilot.md) | Gap detection and draft generation |
-| [Slack](slack.md) | Slash commands, message shortcuts, and thread capture |
-| [Kubernetes](kubernetes.md) | Helm chart production deployment |
-| [API Reference](api-reference.md) | Full REST API documentation |
+| Task | Guides |
+|---|---|
+| Run and configure DocBrain | [Quickstart](quickstart.md), [Configuration](configuration.md), [LLM providers](providers.md), [CLI reference](cli.md), [Kubernetes](kubernetes.md) |
+| Guard coding agents and pull requests | [Coding agents](agents.md), [Premise checks](premises.md), [Offline evidence bundles](evidence.md), [How DocBrain earns trust](trust.md) |
+| Connect knowledge sources | [Ingestion guide](ingestion.md), [External connectors](connectors.md), [GitLab capture](gitlab-capture.md), [Confluence webhook](confluence-webhook.md) |
+| Permissions, retention, and privacy | [Access control](access-control.md), [RBAC](rbac.md), [SSO](sso.md), [Data retention](data-retention.md), [Slack DM privacy policy](security/slack-dm-policy.md), [MCP shadow run](runbooks/mcp-shadow-run.md) |
+| Supporting features and APIs | [API reference](api-reference.md), [MCP tool platform](mcp-tools.md), [Knowledge intelligence](knowledge-intelligence.md), [Slack](slack.md), [Autopilot](autopilot.md), [Generate](generate.md), [Governance](governance.md), [Reviews](reviews.md), [Style policy](style-policy.md), [Learning](learning.md), [Rerank providers](rerank-providers.md) |

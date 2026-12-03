@@ -1,28 +1,31 @@
-# DocBrain client tooling (source)
+# Open-source crates
 
-This directory contains the full source for everything DocBrain runs **on your side of the network boundary**:
+Everything DocBrain runs on your developer machines, in your editor, or offline in CI lives here under the MIT license:
 
-| Crate | What it is | License |
+| Crate | What it does | License |
 |---|---|---|
-| [`docbrain-cli`](docbrain-cli/) | The `docbrain` command-line client: `login`, `ask`, `capture`, `generate`, `freshness`, `evidence` — and the standalone `docbrain-verify` binary | MIT |
-| [`docbrain-mcp`](docbrain-mcp/) | The MCP tools and their HTTP binding, which the DocBrain server runs at `/api/v1/mcp`, and the stdio connector for editors that only start local programs | MIT |
-| [`docbrain-evidence`](docbrain-evidence/) | The offline verifier for `.dbev` evidence bundles — audit a signed record of your knowledge without trusting DocBrain | MIT |
+| [`docbrain-knowledge`](docbrain-knowledge/) | Parses and evaluates `.knowledge/` Markdown records against a repository tree, with a published JSON Schema, formal semantics, and conformance suite | MIT |
+| [`docbrain-mcp`](docbrain-mcp/) | Defines DocBrain's 12 MCP tools (`docbrain_context`, capture, freshness, Q&A) for `/api/v1/mcp` over HTTP and provides the stdio connector for local-only editors | MIT |
+| [`docbrain-cli`](docbrain-cli/) | Provides the `docbrain` CLI (`context`, `status`, `check-claims`, `login`, `token`, `connect`, `ask`, `freshness`, `generate`, `evidence`, `health`) and the standalone `docbrain-verify` binary | MIT |
+| [`docbrain-evidence`](docbrain-evidence/) | Verifies signed `.dbev` evidence bundles offline (`VALID`, `TAMPERED`, or `CANNOT_VERIFY`), paired with the zero-dependency Python verifier in [`../tools/verify_dbev.py`](../tools/verify_dbev.py) | MIT |
 
-## Why these are open
+## Why these crates are open
 
-The code most worth auditing is the code that runs in *your* environment, holds *your* credentials, and decides *what leaves your machine*. That's these crates. Read them, build them, diff them against the released binaries.
+These crates hold the code that runs on developer machines, handles local credentials, evaluates `.knowledge/` checks, and verifies `.dbev` bundles. You can read, build, and test all four without a running server.
 
-The DocBrain server ships as free production Docker images under BSL 1.1; its source is not published. See the [project status note](../README.md) for the honest state of that.
+The DocBrain server ships as container images under the [Business Source License 1.1](../LICENSE-SERVER).
 
-## Building
+## Build and test
+
+From the repository root:
 
 ```bash
-cargo build --workspace   # from the repo root
+cargo build --workspace
 cargo test --workspace
 ```
 
-Built and tested in public CI on every change: see the `clients` workflow.
+Every change to `crates/` runs through public CI in [`.github/workflows/clients.yml`](../.github/workflows/clients.yml).
 
-## Syncing
+## Contributing
 
-Development happens in the private monorepo; these crates are synced here verbatim on every release. File issues and PRs against this repo — accepted changes are ported back upstream and ship in the next release.
+These crates are mirrored from the main repository on each release. Open issues and pull requests directly against `docbrain-ai/docbrain`; accepted changes are synced upstream and ship in the next release. See [CONTRIBUTING.md](../CONTRIBUTING.md).

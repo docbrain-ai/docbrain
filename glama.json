@@ -5,28 +5,32 @@
   ],
   "tools": [
     {
-      "name": "docbrain_ask",
-      "description": "Ask a question against your organization's documentation. Returns an answer with source attribution across all connected knowledge sources (Confluence, Notion, GitHub, Slack, etc.)."
+      "name": "docbrain_context",
+      "description": "Return the decisions, constraints, and caveats recorded for the repository files your coding agent is about to edit, with dated warnings first when a premise has broken."
     },
     {
-      "name": "docbrain_incident",
-      "description": "Query documentation in the context of an ongoing incident. Returns relevant runbooks, past incident reports, and troubleshooting guides with source attribution."
+      "name": "docbrain_annotate",
+      "description": "Save a decision, fix, or caveat tied to repository files and checkable premises."
+    },
+    {
+      "name": "docbrain_commit_capture",
+      "description": "Capture the reason behind a change at commit time, linked to the modified paths and premises."
+    },
+    {
+      "name": "docbrain_revise",
+      "description": "Edit or withdraw a capture you recorded when a decision or its premises change."
     },
     {
       "name": "docbrain_freshness",
-      "description": "Check the freshness and staleness of documentation. Identifies docs that may be outdated based on recent code changes, PRs, or time elapsed since last update."
+      "description": "Check whether the knowledge and premises covering a file or area still hold or have gone stale."
     },
     {
-      "name": "docbrain_autopilot_gaps",
-      "description": "Analyze your documentation for gaps — areas that are undocumented or insufficiently documented based on your codebase and recent activity."
+      "name": "docbrain_ask",
+      "description": "Ask a question across your connected sources (Slack, GitHub, GitLab, Confluence, Jira, PagerDuty, and more) and get an answer with per-claim citations."
     },
     {
-      "name": "docbrain_autopilot_generate",
-      "description": "Generate missing documentation for identified gaps. Produces draft documentation grounded in your codebase, PRs, Slack threads, and existing docs."
-    },
-    {
-      "name": "docbrain_autopilot_summary",
-      "description": "Get a summary of Autopilot activity — recently generated docs, identified gaps, freshness alerts, and documentation health metrics."
+      "name": "docbrain_incident",
+      "description": "Search runbooks, past incident reports, and troubleshooting guides with source citations during an incident."
     }
   ],
   "environmentVariables": {
