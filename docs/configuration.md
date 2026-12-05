@@ -734,7 +734,7 @@ ms_teams:
 |---|---|---|
 | Channel message threads | `msg:{team_id}:{channel_id}:{message_id}` | Threaded conversation in Markdown (like Slack threads) |
 | 1:1/group chats | `chat:{chat_id}` | Full chat conversation |
-| Channel files | `file:{drive_id}:{item_id}` | Text content of `.md`, `.txt`, `.csv`, `.json`, `.yaml`, `.xml`, `.html`, `.rst` files |
+| Channel files | `file:{drive_id}:{item_id}` | Text content of `.txt`, `.md`, `.csv`, `.json`, `.xml`, `.yaml`, `.yml`, `.log`, `.html`, `.htm`, `.rst`, `.adoc` and `.tex` files, except key, certificate and secret files (see the note below) |
 | Meeting transcripts | `transcript:{meeting_id}:{transcript_id}` | VTT converted to readable Markdown with speaker grouping |
 
 **Notes:**
@@ -742,7 +742,7 @@ ms_teams:
 - **Cross-document references** are extracted from HTML message bodies (`<a href="url">` tags) before HTML stripping, so link URLs are preserved even when the link text differs from the URL. Bare URLs in plain-text messages are also extracted.
 - Private channels have separate SharePoint site collections — file extraction handles this transparently.
 - Team filtering is case-insensitive on display names and also matches by team ID.
-- Binary files (PDF, DOCX, images) are skipped — only text-extractable file types are indexed.
+- Binary files (PDF, DOCX, images) are skipped — only the text file types above are indexed. A key, certificate or secret file is never read, whatever its last extension (`server.key.txt`, `credentials.json`, `secrets.yaml`), by the rule `INGEST_SKIP_EXTENSIONS` describes; that setting itself does not apply to Teams.
 - Meeting transcripts are only available if transcription was enabled during the meeting.
 - Files larger than 10 MB are skipped.
 
@@ -778,7 +778,7 @@ What an ingest run does around the sources, read by the ingest binary and the se
 |---|---|---|
 | `INGEST_PRUNE_DELETED` | `true` | The code default is `false` when the `ingest:` block is absent; the shipped `config/default.yaml` has the block, so it is `true`. After a run, remove documents that have disappeared from their source (their chunks leave the index and the document is marked deleted). This covers the sources that list everything on every run: Confluence, local folders and GitHub repositories. Nothing is removed this way from a source read through a lookback window (Jira, Slack threads, pull and merge requests, Linear, PagerDuty, OpsGenie, Zendesk, Intercom, Microsoft Teams): an item missing from the window may still be at the source, so it stays. It also stays after it is deleted at the source, and after its project, channel or repository is taken out of the configuration. To remove old items of such a source, set a [retention policy](data-retention.md); one can be set for Jira, pull and merge requests, Linear and Zendesk. Skipped when the run saw zero documents, as a guard against a network failure wiping the corpus. |
 | `INGEST_RUN_ON_STARTUP` | `false` | Run one ingest when the server starts, before the first scheduled run. |
-| `INGEST_SKIP_EXTENSIONS` | — | Comma-separated file extensions to skip, without dots (`png,zip`). When set it replaces the built-in skip list (images, audio, video, archives and similar), and an empty value skips nothing. Unset keeps the built-in list. |
+| `INGEST_SKIP_EXTENSIONS` | — | Comma-separated file extensions to skip, without dots (`png,zip`). When set it replaces the built-in skip list (images, audio, video, archives and similar), and an empty value skips nothing else. Unset keeps the built-in list. It applies to local folders, GitHub repositories and code facts; Microsoft Teams reads only its own text file types. Whatever it says, key, certificate and secret files are never read: a file whose name, split at each dot, has a part after the first that is `pem`, `key`, `p12`, `pfx`, `jks`, `keystore`, `asc`, `gpg` or `kdbx`, in any case and ignoring any character other than a letter or digit at either end of the part (`server.PEM`, `id.key.bak`, `server.key~`, `.pem`, but not `api-key.md` or `key.md`), and the fixed secret names such as `.env`, `id_rsa` and `credentials.json`. A REUSE licence sidecar, a name whose last part is `license` in any case (`cert.pem.license`), holds only another file's licence text, so it is read whatever parts come before `license`, unless its whole name is one of the fixed secret names (`.env.license`). When it is set, the first file judged under it logs a warning that says so. |
 | `FORCE_REINGEST` | `false` | `true` or `1` re-embeds every document whatever its stored version. Set it for one run, then remove it. |
 | `DOCBRAIN_INGEST_BIN` | — | Path to the `docbrain-ingest` binary the server starts for an ingest triggered from the console or API. Unset uses the binary next to the server, then `docbrain-ingest` on the path. |
 | `INGEST_CONCURRENCY` | `10` | Confluence pages fetched and processed at once during a Confluence ingest. A value that is not a number stops the ingest. |
@@ -968,7 +968,7 @@ See [rerank-providers.md § "Tuning the grounding floors"](rerank-providers.md#t
 
 ### Source suppression (feedback learning loop)
 
-When a user marks a **specific source** within an answer as not-relevant (the per-source thumbs-down on web, CLI, and Slack), DocBrain records the event and — once enough independent feedback accumulates — **down-ranks that document in retrieval for similar future questions**. "Similar" is resolved through the episodes already recalled on the retrieval hot path, so there is no extra embedding or clustering cost. The penalty is applied to the document's retrieval score, never a hard drop, so a flagged document that is the only available evidence still surfaces rather than producing an empty answer.
+When a user marks a **specific source** within an answer as not-relevant (the per-source thumbs-down on web, CLI, and Slack), DocBrain records the event and — once enough independent feedback accumulates — **down-ranks that document in retrieval for similar future questions**. "Similar" is resolved through the episodes already recalled on the retrieval hot path, so there is no extra embedding or clustering cost. An asker whose past answers are not recalled (under `ACL_MODE` `warn` or `enforce`, or with a space limit; see `ACL_MODE`) gets no down-ranking from this loop. The penalty is applied to the document's retrieval score, never a hard drop, so a flagged document that is the only available evidence still surfaces rather than producing an empty answer.
 
 A document is suppressed when it crosses **either** threshold gate — enough total events **or** enough distinct users — so a single click can never unilaterally bury a document. Set both `min_*` to `0` to disable suppression entirely.
 
@@ -1591,7 +1591,7 @@ Whether the access lists carried onto documents are applied when a question is a
 
 | Variable | Default | Description |
 |---|---|---|
-| `ACL_MODE` | `off` | Whether answers are filtered by who may read each source. `off` applies no filter. `warn` works out what would be filtered and logs it, but keeps every result, so you can check coverage on a real corpus first. `enforce` drops what the asker may not read. |
+| `ACL_MODE` | `off` | Whether answers are filtered by who may read each source. `off` applies no filter. `warn` works out what would be filtered and logs it, but keeps every search result, so you can check coverage on a real corpus first. `enforce` drops what the asker may not read. Under `warn` and `enforce`, past answers are not recalled as background for a new question (no "Related discussion" and no follow-up from earlier answers), the asker's own included, because a past answer can hold text from sources the asker may no longer read. The same holds for a key or a question limited to some spaces. With `off` and no space limit, recall works as before. |
 | `ACL_UNKNOWN_POLICY` | `deny` | What to do with a chunk that carries no access list: `deny` or `allow`. Under `enforce`, `deny` drops it and `allow` keeps it. |
 | `ACL_RECALL_OVERFETCH` | `1.0` | Declared as the factor by which the search `top_k` is raised while the filter is active, but no code reads it yet, so changing it has no effect. |
 | `ACL_USER_PRINCIPAL_MAX_AGE_SECS` | `3600` | Seconds after which a person's stored group memberships count as stale and are left out of what they may read. `0` turns this check off. |

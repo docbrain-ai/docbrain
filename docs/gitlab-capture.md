@@ -38,6 +38,7 @@ Beyond capture, `@docbrain <question>` on an MR replies with a link that opens t
 - MR title
 - MR description (markdown)
 - All human comment notes (system notes are excluded)
+- The changed files, each with up to 3,000 bytes of its diff (30,000 in all; none for a binary file). A key, certificate or secret file (the rule is under `INGEST_SKIP_EXTENSIONS` in [configuration](configuration.md)) is listed, but its diff is never included
 - **Cross-document references** — URLs in the description and notes are automatically extracted and classified (GitHub PRs, Jira tickets, Confluence pages, other GitLab MRs/issues, etc.). GitLab shorthand references (`!123` for MRs, `#123` for issues) are resolved to full URLs within the same project. Referenced documents are linked in a reference graph and enriched at query time.
 - Stored as `source_type = "gitlab_capture"` with metadata: `project`, `mr_iid`, `mr_state`, `type: "merge_request"`
 

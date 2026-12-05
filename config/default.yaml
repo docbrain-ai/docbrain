@@ -826,9 +826,10 @@ connectors:
 #
 # Default mode is `off` → preserves behaviour from before ACL mirroring existed, exactly.
 # Operators flip to `warn` first to validate ACL coverage on a real corpus
-# (logs would-have-denied chunk_ids without changing user-visible results),
-# then to `enforce` once per-connector AclProvider impls have populated
-# the chunk index with `acl_principals` data.
+# (logs would-have-denied chunk_ids and keeps every search result), then to
+# `enforce` once per-connector AclProvider impls have populated the chunk
+# index with `acl_principals` data. Under `warn` and `enforce`, past answers
+# are not recalled as background for a new question, the asker's own included.
 #
 acl:
   mode: "${ACL_MODE:-off}"                                            # off | warn | enforce
