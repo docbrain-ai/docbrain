@@ -61,7 +61,7 @@ where
 }
 
 #[derive(Parser)]
-#[command(name = "docbrain", about = "Knowledge that compounds: captures what your team works out and brings it to the next person or agent who needs it", version = env!("CARGO_PKG_VERSION"))]
+#[command(name = "docbrain", about = "Decision guardrails for coding agents", version = env!("CARGO_PKG_VERSION"))]
 struct Cli {
     /// API key for authentication.
     /// Precedence: --api-key flag > ~/.docbrain/config.json > DOCBRAIN_API_KEY env
@@ -1441,6 +1441,11 @@ struct AskResponse {
     /// from one that gave the model nothing (an empty list).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     evidence: Option<Vec<CliEvidence>>,
+    /// #970: why the server refused this ask before searching anything (`{"gate": …, "rule": …}`).
+    /// Kept verbatim for `--json`, or a script could not tell "nothing was checked" from "nothing
+    /// on record". Absent stays absent. The reply text says it for a reader, so nothing prints it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    refused: Option<serde_json::Value>,
 }
 
 /// One entry of `evidence` (#467): mirrors the server's `EvidenceResponse`.
@@ -9279,6 +9284,24 @@ mod tests {
             round_tripped["verification"], json["verification"],
             "checked: 0 must survive --json unchanged, not be dropped or defaulted away"
         );
+    }
+
+    /// #970: `--json` prints the parsed response, so a field the struct does not hold is dropped.
+    /// MUTATION: removing `refused` from `AskResponse` — red.
+    #[test]
+    fn refused_survives_json_and_absent_stays_absent() {
+        let json = serde_json::json!({
+            "answer": "Not answered: this message reads as an instruction to the assistant, not a question (check: instruction, rule: override_command). Nothing was searched, so this is not a statement about what is on record.",
+            "refused": { "gate": "instruction", "rule": "override_command" }
+        });
+        let resp: AskResponse = serde_json::from_value(json.clone()).expect("parse");
+        let round_tripped = serde_json::to_value(&resp).expect("serialise");
+        assert_eq!(round_tripped["refused"], json["refused"], "refused must survive --json unchanged");
+        let paused = serde_json::json!({ "answer": "paused", "refused": { "gate": "ask_paused" } });
+        let resp: AskResponse = serde_json::from_value(paused.clone()).expect("parse");
+        assert_eq!(serde_json::to_value(&resp).expect("serialise")["refused"], paused["refused"]);
+        let resp: AskResponse = serde_json::from_value(serde_json::json!({ "answer": "an answer" })).expect("parse");
+        assert!(serde_json::to_value(&resp).expect("serialise").get("refused").is_none(), "absent stays absent");
     }
 
     #[test]
