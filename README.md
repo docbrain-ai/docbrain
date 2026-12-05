@@ -57,7 +57,7 @@ DocBrain connects those decisions to the files they affect, checks whether the f
 | `holds` | the source still matches the premise |
 | `broken` | the source changed; includes the new value and the date |
 | `uncheckable` | the source couldn't be read on the last check |
-| `dormant` | checks are paused for this premise |
+| `dormant` | the source has never matched the premise; checks continue, and it becomes `holds` on the first match |
 
 When a source can't be read, DocBrain marks the premise `uncheckable` instead of `broken` so a network error doesn't produce a false alert.
 
@@ -78,7 +78,7 @@ git clone https://github.com/docbrain-ai/docbrain.git && cd docbrain
 ./scripts/setup.sh
 ```
 
-`./scripts/setup.sh` configures your model provider (local Ollama with no API key, or any of 14 cloud providers), generates keys, creates your account, and starts the web app and API at http://localhost:3001. For manual Docker Compose or Kubernetes setup, see the [quickstart](docs/quickstart.md) and [Kubernetes guide](docs/kubernetes.md).
+`./scripts/setup.sh` configures your model provider (Anthropic, OpenAI, AWS Bedrock, or local Ollama with no API key), generates keys, creates your account, and starts the web app and API at http://localhost:3001. DocBrain also works with 9 more cloud providers; the [configuration reference](docs/configuration.md#llm-provider) lists all 13. For manual Docker Compose or Kubernetes setup, see the [quickstart](docs/quickstart.md) and [Kubernetes guide](docs/kubernetes.md).
 
 ### 2. Connect your coding agent
 
@@ -102,7 +102,7 @@ For Cursor, VS Code, or stdio setup, see [coding agents](docs/agents.md) and [`e
   <img src="assets/architecture.png" alt="Connected sources feed DocBrain, which serves your editor, pull requests, Slack, and the CLI while re-checking premises against the original sources" width="860" />
 </p>
 
-DocBrain runs a Rust server, PostgreSQL, OpenSearch, and Redis behind a single origin. On Kubernetes, the default Helm chart requests 500m CPU and 2 GiB of memory for PostgreSQL and a few hundred megabytes each for the server and web app; the optional learning trainer is capped at 8 GiB.
+DocBrain runs a Rust server, PostgreSQL, OpenSearch, and Redis behind a single origin. On Kubernetes, the default Helm chart requests 950m CPU and 1.5 GiB of memory in all, and OpenSearch takes the largest share: 500m CPU and 1 GiB. The learning trainer is off by default, and its memory is capped at 8 GiB.
 
 Everything runs in your network and reads your connected sources without writing to them. Confluence restrictions, Slack channel membership, and repository visibility apply to queries, and API keys are hashed with Argon2. Client and verification code in [`crates/`](crates/) and [`tools/`](tools/) is MIT licensed; see [architecture](docs/architecture.md), [access control](docs/access-control.md), and [THREAT_MODEL.md](THREAT_MODEL.md).
 

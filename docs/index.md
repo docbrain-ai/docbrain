@@ -44,7 +44,7 @@ Ingest read-only from 13 built-in systems or connect external tools with the Con
 
 <div class="doc-card" markdown>
 ### Kubernetes and configuration
-Deploy with the official Helm chart (`500m` CPU / `2 GiB` default PostgreSQL request) and configure providers.
+Deploy with the official Helm chart (950m CPU and 1.5 GiB of memory requested by default) and configure providers.
 
 [Deploy on Kubernetes](kubernetes.md)
 </div>

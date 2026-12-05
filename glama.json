@@ -22,7 +22,7 @@
     },
     {
       "name": "docbrain_freshness",
-      "description": "Check whether the knowledge and premises covering a file or area still hold or have gone stale."
+      "description": "Get a freshness report for your documents: how many are fresh, due for review, stale, or outdated, and the 10 with the lowest scores. Pass a Confluence space key to report on one space."
     },
     {
       "name": "docbrain_ask",
