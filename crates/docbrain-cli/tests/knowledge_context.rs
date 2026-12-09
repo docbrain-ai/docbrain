@@ -221,11 +221,26 @@ fn a_large_body_shows_its_first_paragraph_and_path() {
 /// The binary run as `Repo::run` runs it, with the CPU time the run used: user and system, its own and that of the
 /// git processes it waited for, read by `wait4` on its pid. That is the run's work alone. The wall clock also counts
 /// the wait for a free CPU on a loaded machine, and `RUSAGE_CHILDREN` sums every child this test process reaped,
-/// the sibling tests' runs included.
-fn run_cpu(r: &Repo, args: &[&str]) -> (Out, Duration) {
+/// the sibling tests' runs included. With `one_class`, the run and every process it starts are held to background
+/// QoS on macOS, so they all run on one kind of core (elsewhere the cores are of one kind already).
+fn run_cpu(r: &Repo, args: &[&str], one_class: bool) -> (Out, Duration) {
     let mut c = Command::new(knowledge_repo::binary());
     knowledge_repo::hermetic(&mut c, r.home());
     c.current_dir(r.dir()).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(target_os = "macos")]
+    if one_class {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: `setpriority` is async-signal-safe and touches only the child's own policy; it is inherited by
+        // what the child starts.
+        unsafe {
+            c.pre_exec(|| match libc::setpriority(libc::PRIO_DARWIN_PROCESS, 0, libc::PRIO_DARWIN_BG) {
+                0 => Ok(()),
+                _ => Err(std::io::Error::last_os_error()),
+            });
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = one_class;
     #[allow(clippy::zombie_processes)] // `wait4` below reaps it.
     let mut child = c.spawn().unwrap();
     drop(child.stdin.take());
@@ -254,11 +269,48 @@ fn five_thousand_paths() {
     let args: Vec<&str> = ["context"].into_iter().chain(paths.iter().map(String::as_str)).collect();
     // The first run loads the binary from disk; the time measured is the paths', not that load's.
     ok(&r, &["src/lib.rs"]);
-    let (out, cpu) = run_cpu(&r, &args);
+    let (out, cpu) = run_cpu(&r, &args, false);
     eprintln!("five_thousand_paths: {cpu:?} of CPU");
     assert_eq!((out.code, out.stderr.as_str()), (0, ""), "{out:?}");
     assert_eq!(heads(&out.stdout), ["  holds  fact: Sources build with one toolchain"]);
     assert!(cpu < Duration::from_secs(2), "{cpu:?} of CPU");
+}
+
+/// #762: the work per path does not grow with the number of paths. `five_thousand_paths` bounds a run that is mostly
+/// fixed cost (its git processes), so a quadratic over the paths hides under it. For a fixed cost F and a cost a per
+/// path, CPU per path, (F + a·N) / N, falls as N grows whatever F and a are; a quadratic's q·N² makes it rise once
+/// q·N1·N2 passes F. So the run at 20,000 paths, per path, must cost less than the run at 2,500, per path. Each side
+/// is the least CPU of three runs, the sides interleaved, every run at one QoS class: a ratio of CPU times, never a
+/// wall clock and never a tuned bound.
+#[test]
+fn per_path_work_does_not_grow_with_the_paths() {
+    const SMALL: u32 = 2_500;
+    const LARGE: u32 = 20_000;
+    let r = Repo::new();
+    let src = rec("2a3b4c5d6e7f", "fact", "Sources build with one toolchain", "applies_to: ['src/**']\n", "Why.\n");
+    r.write(&format!("{ROOT}2a3b4c5d6e7f-toolchain.md"), src).write("src/lib.rs", "\n").commit("one");
+    let paths = |n: u32| -> Vec<String> { (0..n).map(|i| format!("src/m{}/f{i}.rs", i % 500)).collect() };
+    let (small, large) = (paths(SMALL), paths(LARGE));
+    let args = |p: &[String]| -> Vec<String> { std::iter::once("context".to_owned()).chain(p.iter().cloned()).collect() };
+    let (small, large) = (args(&small), args(&large));
+    // The first run loads the binary from disk; no side pays for that load.
+    ok(&r, &["src/lib.rs"]);
+    let (mut least_small, mut least_large) = (Duration::MAX, Duration::MAX);
+    for _ in 0..3 {
+        for (args, least) in [(&small, &mut least_small), (&large, &mut least_large)] {
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            let (out, cpu) = run_cpu(&r, &args, true);
+            assert_eq!((out.code, out.stderr.as_str()), (0, ""), "{out:?}");
+            assert_eq!(heads(&out.stdout), ["  holds  fact: Sources build with one toolchain"]);
+            *least = (*least).min(cpu);
+        }
+    }
+    eprintln!("per_path_work_does_not_grow_with_the_paths: {least_small:?} at {SMALL} paths, {least_large:?} at {LARGE}");
+    // least_large / LARGE < least_small / SMALL, in whole nanoseconds.
+    assert!(
+        least_large.as_nanos() * u128::from(SMALL) < least_small.as_nanos() * u128::from(LARGE),
+        "CPU per path grew with the paths: {least_small:?} at {SMALL} paths, {least_large:?} at {LARGE}"
+    );
 }
 
 #[test]
