@@ -642,6 +642,8 @@ superseded, and its `supersedes` is honoured.
   size is judged again on the bytes read.
 - One pass reads at most 100,000 records, in byte order of path across every folder; the rest are not read
   and are counted by folder (edge case 81).
+- A folder whose `.knowledge` or `.knowledge/records` is a symbolic-link or submodule entry is never followed:
+  it has no records, and every listing reports it as not read, naming the entry and which it is.
 
 ### Identity and supersession
 

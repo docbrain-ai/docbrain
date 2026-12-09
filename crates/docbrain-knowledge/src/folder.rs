@@ -19,6 +19,24 @@ pub enum SupersedeProblem {
     Duplicated,
 }
 
+/// What git holds where a folder's `.knowledge` or `.knowledge/records` directory belongs when it cannot be listed:
+/// a symbolic link or a submodule. Its records are never read (nothing is followed through a link or into a
+/// submodule), so every command that lists records says so instead of listing nothing (#1004).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Unlisted {
+    Link,
+    Submodule,
+}
+
+/// A folder whose `.knowledge` or `.knowledge/records` git holds as a link or a submodule (#1004).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct UnlistedFolder {
+    /// The `.knowledge` or `.knowledge/records` entry, from the root.
+    pub folder: String,
+    pub is: Unlisted,
+}
+
 /// One record file of a folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordFile {
@@ -41,6 +59,9 @@ pub struct Folder {
     /// The record path whose `supersedes` has no effect, and why.
     pub supersede_problems: Vec<(String, SupersedeProblem)>,
     pub cycles: Vec<Vec<Id>>,
+    /// The folder's `.knowledge` or `.knowledge/records` when git holds a link or a submodule there, and which: the
+    /// folder then has no records (#1004).
+    pub unlisted: Option<UnlistedFolder>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,6 +102,34 @@ pub(crate) fn records_dir(scope: &str) -> String {
     if scope.is_empty() { RECORDS.to_owned() } else { format!("{scope}/{RECORDS}") }
 }
 
+/// The scope whose `.knowledge` or `.knowledge/records` git holds at `path` as a link or a submodule, and what
+/// stands there. `None` for any other entry, and for an entry inside a folder's records, which is that folder's
+/// (#1004).
+fn unlisted_entry<'a>(path: &'a str, e: &Entry) -> Option<(&'a str, UnlistedFolder)> {
+    let is = match e.mode {
+        Mode::Symlink => Unlisted::Link,
+        Mode::Submodule => Unlisted::Submodule,
+        Mode::File | Mode::Executable => return None,
+    };
+    if scope_of(path).is_some() {
+        return None;
+    }
+    let knowledge = path.strip_suffix("/records").unwrap_or(path);
+    let scope = if knowledge == ".knowledge" { "" } else { knowledge.strip_suffix("/.knowledge")? };
+    Some((scope, UnlistedFolder { folder: path.to_owned(), is }))
+}
+
+/// What git holds at `scope`'s `.knowledge`, else at its `.knowledge/records`, when it is a link or a submodule.
+fn unlisted_at(tree: &dyn Tree, scope: &str) -> Result<Option<UnlistedFolder>, TreeError> {
+    let knowledge = if scope.is_empty() { ".knowledge".to_owned() } else { format!("{scope}/.knowledge") };
+    for path in [knowledge.clone(), format!("{knowledge}/records")] {
+        if let Some(u) = tree.entry(&path)?.and_then(|e| unlisted_entry(&path, &e).map(|(_, u)| u)) {
+            return Ok(Some(u));
+        }
+    }
+    Ok(None)
+}
+
 /// A record file is a `*.md` entry that is not a submodule; anything else under `records/` is reported once.
 pub(crate) fn is_record(path: &str, e: &Entry) -> bool {
     path.ends_with(".md") && e.mode != Mode::Submodule
@@ -98,8 +147,9 @@ pub fn folder_scopes_above(tree: &dyn Tree, paths: &[String]) -> Result<Vec<Stri
     let mut scopes = Vec::new();
     for c in candidates {
         let dir = records_dir(c);
-        // A directory inside another folder's records is that folder's, never a scope of its own.
-        if scope_of(&format!("{dir}/x")) == Some(c) && !tree.list(&dir)?.is_empty() {
+        // A directory inside another folder's records is that folder's, never a scope of its own. A records folder
+        // git holds as a link or a submodule is a scope with no records, reported (#1004).
+        if scope_of(&format!("{dir}/x")) == Some(c) && (!tree.list(&dir)?.is_empty() || unlisted_at(tree, c)?.is_some()) {
             scopes.push(c.to_owned());
         }
     }
@@ -109,7 +159,7 @@ pub fn folder_scopes_above(tree: &dyn Tree, paths: &[String]) -> Result<Vec<Stri
 /// Every folder in the tree, from one listing, in byte order of scope.
 pub fn all_folder_scopes(tree: &dyn Tree) -> Result<Vec<String>, TreeError> {
     let all = tree.list("")?;
-    let scopes: BTreeSet<&str> = all.iter().filter_map(|(p, _)| scope_of(p)).collect();
+    let scopes: BTreeSet<&str> = all.iter().filter_map(|(p, e)| scope_of(p).or_else(|| unlisted_entry(p, e).map(|(s, _)| s))).collect();
     Ok(scopes.into_iter().map(str::to_owned).collect())
 }
 
@@ -136,6 +186,8 @@ fn over_bound<'a>(entries: impl Iterator<Item = &'a (String, Entry)>, budget: us
 
 /// A folder from its entries; the second value counts the records in `over`, which are not read.
 fn build(tree: &dyn Tree, scope: &str, entries: Vec<(String, Entry)>, over: &BTreeSet<String>) -> Result<(Folder, usize), TreeError> {
+    // A folder with no entry under its records may be one git holds as a link or a submodule (#1004).
+    let unlisted = if entries.is_empty() { unlisted_at(tree, scope)? } else { None };
     let (mut ignored, mut skipped) = (Vec::new(), 0);
     let mut slots: Vec<(String, Oid, Option<Parsed>)> = Vec::new();
     let mut unread = Vec::new();
@@ -174,6 +226,7 @@ fn build(tree: &dyn Tree, scope: &str, entries: Vec<(String, Entry)>, over: &BTr
         duplicates: Vec::new(),
         supersede_problems: Vec::new(),
         cycles: Vec::new(),
+        unlisted,
     };
     supersede(&mut folder);
     Ok((folder, skipped))
@@ -316,6 +369,8 @@ fn status_within(tree: &dyn Tree, budget: usize) -> Result<StatusReport, TreeErr
         if let Some(s) = scope_of(&p) {
             let s = s.to_owned();
             groups.entry(s).or_default().push((p, e));
+        } else if let Some((s, _)) = unlisted_entry(&p, &e) {
+            groups.entry(s.to_owned()).or_default();
         }
     }
     let (folders, counted) = build_within(tree, groups, budget)?;
@@ -428,6 +483,146 @@ mod tests {
         assert_eq!(load_folder(&t, "").unwrap().records.len(), 2);
         let empty = MemTree::new();
         assert_eq!(all_folder_scopes(&empty).unwrap(), Vec::<String>::new());
+    }
+
+    /// #1004: one test at the shared listing. A `.knowledge` or `.knowledge/records` that git holds as a link or a
+    /// submodule is reported by every function that lists records folders: `status`, `all_folder_scopes` with
+    /// `load_folder`, and `folder_scopes_above` with `load_folders_counted` (the gate and `context`). Each reports a
+    /// folder with no records and what stands there; a link inside a folder's records stays that folder's entry,
+    /// and a file named `records` stays silent, as before. Then `LISTINGS` below classifies every `Tree::list` call,
+    /// so a new one that lists records folders fails here until it goes through this rule.
+    #[test]
+    fn c_a_records_folder_held_as_a_link_or_a_submodule_is_reported_by_every_listing() {
+        const SUB: &str = "4d7a2c1f00000000000000000000000000000000";
+        let mut t = MemTree::new();
+        t.file(".knowledge/records/a.md", rec(A, ""))
+            .symlink(".knowledge/records/x/.knowledge/records", "../../y")
+            .symlink("svc/.knowledge/records", "../../shared/records")
+            .submodule("lib/.knowledge/records", SUB)
+            .symlink("web/.knowledge", "../.knowledge")
+            .submodule("ops/.knowledge", SUB)
+            .file("doc/.knowledge/records", "a file, not a directory")
+            .file("svc/api/main.rs", "fn main() {}\n");
+        let at = |folder: &str, is| UnlistedFolder { folder: folder.to_owned(), is };
+        let want = vec![
+            at("lib/.knowledge/records", Unlisted::Submodule),
+            at("ops/.knowledge", Unlisted::Submodule),
+            at("svc/.knowledge/records", Unlisted::Link),
+            at("web/.knowledge", Unlisted::Link),
+        ];
+        let unlisted = |fs: &[Folder]| -> Vec<UnlistedFolder> {
+            for f in fs.iter().filter(|f| f.unlisted.is_some()) {
+                assert!(f.records.is_empty() && f.ignored.is_empty(), "{f:?}");
+            }
+            fs.iter().filter_map(|f| f.unlisted.clone()).collect()
+        };
+        let root = |fs: &[Folder]| -> Vec<String> {
+            let f = fs.iter().find(|f| f.scope.is_empty()).expect("the root folder");
+            f.records.iter().map(|r| r.path.clone()).chain(f.ignored.iter().cloned()).collect()
+        };
+        let root_entries = vec![".knowledge/records/a.md".to_owned(), ".knowledge/records/x/.knowledge/records".to_owned()];
+        let scopes = vec!["", "lib", "ops", "svc", "web"];
+
+        let st = status(&t).unwrap();
+        assert_eq!((unlisted(&st.folders), root(&st.folders)), (want.clone(), root_entries.clone()), "status");
+        assert_eq!(st.records.len(), 1);
+
+        assert_eq!(all_folder_scopes(&t).unwrap(), scopes, "all_folder_scopes");
+        let loaded: Vec<Folder> = scopes.iter().map(|s| load_folder(&t, s).unwrap()).collect();
+        assert_eq!((unlisted(&loaded), root(&loaded)), (want.clone(), root_entries.clone()), "load_folder");
+
+        let paths: Vec<String> = ["svc/api/main.rs", "lib/x.rs", "web/a", "ops/b/c", "doc/d"].map(String::from).to_vec();
+        let above = folder_scopes_above(&t, &paths).unwrap();
+        assert_eq!(above, scopes, "folder_scopes_above");
+        let (fs, over) = load_folders_counted(&t, &above, RECORDS_PER_PASS).unwrap();
+        assert_eq!((unlisted(&fs), root(&fs), over), (want, root_entries, false), "load_folders_counted");
+        // Only the folders on a path's way up.
+        assert_eq!(folder_scopes_above(&t, &["web/a".to_owned()]).unwrap(), ["", "web"]);
+    }
+
+    /// A link or a submodule inside a folder's records is that folder's entry, never a records folder of its own,
+    /// whichever function asks: every caller today checks `scope_of` first, and this pins the rule for the next one.
+    #[test]
+    fn c_an_entry_inside_a_folders_records_is_never_a_folder_of_its_own() {
+        const SUB: &str = "4d7a2c1f00000000000000000000000000000000";
+        let inside =
+            [".knowledge/records/x/.knowledge/records", ".knowledge/records/x/.knowledge", "a/.knowledge/records/b/.knowledge"];
+        let outside = [("x/.knowledge/records", "x"), ("x/.knowledge", "x"), (".knowledge", "")];
+        for (path, want) in inside.iter().map(|p| (*p, None)).chain(outside.iter().map(|(p, s)| (*p, Some(*s)))) {
+            for submodule in [false, true] {
+                let mut t = MemTree::new();
+                if submodule { t.submodule(path, SUB) } else { t.symlink(path, "../y") };
+                let e = t.entry(path).unwrap().expect("the entry");
+                assert_eq!(unlisted_entry(path, &e).map(|(s, _)| s), want, "{path}, submodule: {submodule}");
+            }
+        }
+    }
+
+    /// Every `Tree::list` call in a source file of this crate, or of another crate that uses it, outside a test
+    /// module and outside a tree's own `list`: by file and the function it is in, with what it lists. A call that
+    /// lists records folders (`true`) is one the test above runs; any other names what it lists instead.
+    const LISTINGS: &[(&str, &str, bool, &str)] = &[
+        ("docbrain-cli/src/knowledge/context.rs", "is_directory", false, "whether a path names a directory"),
+        ("docbrain-cli/src/knowledge/record.rs", "prepare", false, "whether `.knowledge` exists at all"),
+        ("docbrain-cli/src/knowledge/status.rs", "matches_nothing", false, "the files an `applies_to` glob matches"),
+        ("docbrain-knowledge/src/check.rs", "path", false, "the files a `path` check's glob matches"),
+        ("docbrain-knowledge/src/folder.rs", "all_folder_scopes", true, ""),
+        ("docbrain-knowledge/src/folder.rs", "folder_scopes_above", true, ""),
+        ("docbrain-knowledge/src/folder.rs", "load_folder", true, ""),
+        ("docbrain-knowledge/src/folder.rs", "load_folders_counted", true, ""),
+        ("docbrain-knowledge/src/folder.rs", "status_within", true, ""),
+        ("docbrain-knowledge/src/gate.rs", "changed_between", false, "the paths a change touched"),
+        ("docbrain-knowledge/src/gate.rs", "matches_any", false, "the files a check's glob matches"),
+        ("docbrain-knowledge/src/gate.rs", "prefetch_inputs", false, "the files a check's glob matches"),
+        ("docbrain-knowledge/src/resolve.rs", "layer", false, "the files a `config_key` layer's glob matches"),
+    ];
+
+    /// The second half of the test above: every `Tree::list` call is in `LISTINGS`, so a new surface that lists
+    /// records folders is classified, and so held to the rule, before it builds.
+    #[test]
+    fn c_every_tree_listing_is_classified() {
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_owned();
+        let mut files = Vec::new();
+        let mut dirs: Vec<std::path::PathBuf> = std::fs::read_dir(&crates).unwrap().map(|d| d.unwrap().path().join("src")).collect();
+        while let Some(d) = dirs.pop() {
+            let Ok(entries) = std::fs::read_dir(&d) else { continue };
+            for e in entries {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    dirs.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files.push(p);
+                }
+            }
+        }
+        let mut found = std::collections::BTreeSet::new();
+        for p in files {
+            let rel = p.strip_prefix(&crates).unwrap().to_string_lossy().replace('\\', "/");
+            let text = std::fs::read_to_string(&p).unwrap();
+            if !rel.starts_with("docbrain-knowledge/") && !text.contains("docbrain_knowledge") {
+                continue;
+            }
+            let code = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default();
+            let mut within = "";
+            for line in code.lines() {
+                if let Some(at) = line.find("fn ") {
+                    let name: &str = &line[at + 3..];
+                    let end = name.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(name.len());
+                    if end > 0 && line[..at].chars().all(|c| c.is_whitespace() || c.is_alphanumeric() || "()_".contains(c)) {
+                        within = &name[..end];
+                    }
+                }
+                if line.contains(".list(") && !line.trim_start().starts_with("//") && within != "list" {
+                    found.insert((rel.clone(), within.to_owned()));
+                }
+            }
+        }
+        let listed: std::collections::BTreeSet<(String, String)> =
+            LISTINGS.iter().map(|(f, func, ..)| ((*f).to_owned(), (*func).to_owned())).collect();
+        assert_eq!(found, listed, "a Tree::list call to classify in LISTINGS (records folders go through #1004's rule)");
+        for (f, func, records, what) in LISTINGS {
+            assert!(*records == what.is_empty(), "{f} {func}: a records listing names nothing else; any other names what it lists");
+        }
     }
 
     #[test]

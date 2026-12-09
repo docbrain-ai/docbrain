@@ -16,7 +16,7 @@ use super::exit::Exit;
 use super::frame::{Frame, NOTICE, emit, esc, quote};
 use super::paths::Session;
 use super::sarif::{Files, sarif};
-use super::show::{WITHHELD_VALUE, anchor_path, anchored_files, shown_anchor};
+use super::show::{WITHHELD_VALUE, anchor_path, anchored_files, shown_anchor, unlisted_line};
 use super::status::{Pathspec, verdict};
 use super::trees::{open_trees, tree_error_line};
 
@@ -228,7 +228,7 @@ pub(crate) fn render_gate(r: &GateReport, kinds: &[Option<Kind>], frame: &Frame)
         let findings = if more == 1 { "finding" } else { "findings" };
         inner += &format!("  {more} more {findings}: --json or --sarif lists every one.\n");
     }
-    inner += &knowledge_lines(k);
+    inner += &knowledge_lines(k, r);
     inner += &change_lines(&r.change_findings);
     if inner.is_empty() {
         return summary(r);
@@ -265,7 +265,7 @@ fn finding_block(f: &Finding, kind: Option<Kind>, proposed: bool) -> String {
     out + &quote(&f.first_paragraph, MORE.len())
 }
 
-fn knowledge_lines(k: &KnowledgeChanges) -> String {
+fn knowledge_lines(k: &KnowledgeChanges, r: &GateReport) -> String {
     let mut out = String::new();
     let mut line = |label: &str, rest: &str| out += &format!("  knowledge  {label:<8}  {rest}\n");
     for p in &k.added {
@@ -282,6 +282,9 @@ fn knowledge_lines(k: &KnowledgeChanges) -> String {
     }
     for (p, i, code) in &k.new_unverifiable {
         line("not judged", &format!("{} check {}: {}", esc(p), i + 1, esc(code)));
+    }
+    for u in &r.unlisted {
+        line("not read", &unlisted_line(u));
     }
     out
 }
