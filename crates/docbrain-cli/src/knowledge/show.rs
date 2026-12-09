@@ -51,6 +51,18 @@ pub(crate) fn shown_anchor(a: &str) -> Cow<'_, str> {
     Cow::Borrowed(WITHHELD_VALUE)
 }
 
+/// A repository path (a record file, the file a change added with a missing file's content, an entry of a records
+/// folder, a folder) as a command prints it, in `shown_anchor`'s shape: as written; when each secret shape in it
+/// starts after its last `/`, the directory and the name withheld (`charts/.knowledge/records/(withheld:
+/// secret-shape)`), so the reader still knows which folder to open; else withheld whole (#758).
+pub(crate) fn shown_path(p: &str) -> Cow<'_, str> {
+    let Some(first) = secret::spans(p).iter().map(|(_, at)| at.start).min() else { return Cow::Borrowed(p) };
+    match p.rfind('/') {
+        Some(slash) if slash < first => Cow::Owned(format!("{}{WITHHELD_VALUE}", &p[..=slash])),
+        _ => Cow::Borrowed(WITHHELD_VALUE),
+    }
+}
+
 /// A check's anchor as JSON and the pathspec read it, unescaped: a `path`'s or a `code` check's root path, a
 /// `config_key`'s `<file>#<key path>` (its first layer), an unknown check kind's key.
 pub(crate) fn anchor_path(c: &Check) -> String {
@@ -301,6 +313,32 @@ mod tests {
         let across = "s://user:pa#ss@host/v.yaml";
         assert!(secret::screen("s://user:pa").is_empty() && !secret::screen(across).is_empty(), "the shape spans the `#`");
         assert_eq!(shown(across), WITHHELD_VALUE);
+    }
+
+    #[test]
+    fn a_path_shows_only_its_directory_when_its_name_holds_a_secret_shape() {
+        const KEY: &str = "AKIAQ7ZK3M9W2X4V8B6N";
+        let shown = |p: &str| shown_path(p).into_owned();
+        for clean in ["", "charts/api/values.yaml", "a/b#c.yaml", "docs/café/notes.md"] {
+            assert_eq!(shown(clean), clean);
+        }
+        // Every shape in the name: the directory stays named.
+        let dir = "charts/.knowledge/records/(withheld: secret-shape)";
+        assert_eq!(shown(&format!("charts/.knowledge/records/2a3b4c5d6e7f-{KEY}.md")), dir);
+        assert_eq!(shown(&format!("charts/.knowledge/records/{KEY}")), dir, "the shape right after the `/`");
+        assert_eq!(shown(&format!("charts/.knowledge/records/{KEY}-{KEY}.md")), dir, "two shapes");
+        assert_eq!(shown(&format!("docs/café/{KEY}.md")), "docs/café/(withheld: secret-shape)", "multibyte before it");
+        assert_eq!(shown(&format!("charts/keys/{KEY}.yaml#owner")), "charts/keys/(withheld: secret-shape)");
+        // A shape in a directory, or a name with no directory: withheld whole.
+        assert_eq!(shown(&format!("{KEY}.yaml")), WITHHELD_VALUE);
+        assert_eq!(shown(&format!("keys/{KEY}/current.yaml")), WITHHELD_VALUE);
+        assert_eq!(shown(&format!("keys-{KEY}/.knowledge")), WITHHELD_VALUE);
+        assert_eq!(shown(&format!("keys/{KEY}/{KEY}.yaml")), WITHHELD_VALUE);
+        assert_eq!(shown(&format!("keys/{KEY}/")), WITHHELD_VALUE);
+        // A documented shape is a name like any other; withheld once is withheld.
+        let sample = format!("docs/{}.md", secret::SAMPLE_JWTS[0]);
+        assert_eq!(shown(&sample), sample);
+        assert_eq!(shown(dir), dir);
     }
 
     #[test]

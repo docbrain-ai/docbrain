@@ -2,7 +2,7 @@
 //! `docbrain status --base`: the change gate (`SEMANTICS.md` §The gate) between B and H, as text, as JSON and as
 //! an exit that fails only on a broken finding under the pathspec, and only when asked.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use docbrain_knowledge::folder::{self, scope_of};
 use docbrain_knowledge::gate::{ChangeFinding, ChangeKind, Class, Finding, GateReport, KnowledgeChanges};
@@ -16,7 +16,7 @@ use super::exit::Exit;
 use super::frame::{Frame, NOTICE, emit, esc, quote};
 use super::paths::Session;
 use super::sarif::{Files, sarif};
-use super::show::{WITHHELD_VALUE, anchor_path, anchored_files, shown_anchor};
+use super::show::{WITHHELD_VALUE, anchor_path, anchored_files, shown_anchor, shown_path};
 use super::status::{Pathspec, verdict};
 use super::trees::{open_trees, tree_error_line};
 
@@ -55,6 +55,11 @@ pub(crate) fn run_gate(s: &Session, args: &StatusArgs, base: &str, spec: &Pathsp
     let mut report = docbrain_knowledge::gate::gate(b, &j.h, changed).map_err(|e| tree_error_line(&e))?;
     // The pathspec judges each anchor as written: one withheld below still lies where it lay.
     let out = outcome(&report, args.fail_on.is_some(), spec);
+    // What the text and SARIF read by each record's path as written, read before a path is withheld below.
+    let text_only = !args.json && !args.sarif;
+    let kinds = if text_only { kinds(&report, &j.h, b) } else { Vec::new() };
+    let labels = proposed(&report);
+    let files = if args.sarif && !args.json { files_of(&report, &j.h, b).map_err(|e| tree_error_line(&e))? } else { Files::default() };
     withhold_secrets(&mut report);
     let text = if args.json {
         let head = match (&args.rev, &j.h_commit) {
@@ -63,11 +68,10 @@ pub(crate) fn run_gate(s: &Session, args: &StatusArgs, base: &str, spec: &Pathsp
         };
         format!("{:#}\n", gate_json(&report, base_id, &head, &out))
     } else if args.sarif {
-        let files = files_of(&report, &j.h, b).map_err(|e| tree_error_line(&e))?;
         format!("{:#}\n", sarif(&report, &files, env!("CARGO_PKG_VERSION")))
     } else {
         let frame = Frame::new().map_err(|e| format!("{e:#}"))?;
-        let mut text = render_gate(&report, &kinds(&report, &j.h, b), &frame);
+        let mut text = render_gate(&report, &kinds, &labels, &frame);
         if out.fail_on {
             text += &verdict(out.failing, out.outside, spec);
         }
@@ -99,7 +103,9 @@ pub(crate) fn outcome(r: &GateReport, fail_on: bool, ps: &Pathspec) -> GateOutco
 /// `(withheld: secret-shape)`. Text that holds a secret shape itself (a record from before the change, a value read
 /// for a reason) is withheld whoever wrote it; a value read for a reason reaches here already withheld, screened whole
 /// before its cut (`Shown`). An anchor, a finding's, a moved one or a followed one, is shown without its
-/// secret-shaped part (`shown_anchor`).
+/// secret-shaped part (`shown_anchor`). Every path the report names (a finding's record and the file with its
+/// content, a record the change added, edited, removed or could not judge, a record a finding on the change names)
+/// keeps its directory and withholds a secret-shaped name (`shown_path`, #758); read it before this runs.
 pub(crate) fn withhold_secrets(r: &mut GateReport) {
     let secret: BTreeSet<String> = r
         .change_findings
@@ -150,12 +156,35 @@ pub(crate) fn withhold_secrets(r: &mut GateReport) {
         .map(|(from, to)| (shown_anchor(&from).into_owned(), shown_anchor(&to).into_owned()))
         .filter(|pair| shown.insert(pair.clone()))
         .collect();
+    let path = |p: &mut String| *p = shown_path(p).into_owned();
+    for f in &mut r.findings {
+        path(&mut f.record_path);
+        f.same_content.iter_mut().for_each(path);
+    }
+    let k = &mut r.knowledge;
+    k.added.iter_mut().chain(&mut k.edited).chain(&mut k.removed).for_each(path);
+    k.new_unverifiable.iter_mut().for_each(|(p, ..)| path(p));
+    for c in &mut r.change_findings {
+        match c {
+            ChangeFinding::DuplicateId { paths, .. } => paths.iter_mut().for_each(path),
+            ChangeFinding::Supersedes { path: p, .. } | ChangeFinding::SecretShape { path: p, .. } => path(p),
+            ChangeFinding::Cycle { .. } => {}
+        }
+    }
 }
 
 /// Whether H's record judged a finding, so its title and paragraph are H's text: rule 1 and `stale`. Rule 2 and
 /// `changed` quote B's record, the reviewed one (`SEMANTICS.md` §Output).
 fn judged_at_head(c: &Class) -> bool {
     matches!(c, Class::Broken { rule: 1 } | Class::Stale)
+}
+
+/// Whether each shown finding quotes text a branch proposes: H's text (rule 1, `stale`) of a record the change added
+/// or edited. Read by path as written, before a path is withheld: two withheld names in one folder read alike.
+fn proposed(r: &GateReport) -> Vec<bool> {
+    let k = &r.knowledge;
+    let proposed: BTreeSet<&str> = k.added.iter().chain(&k.edited).map(String::as_str).collect();
+    r.findings.iter().take(SHOWN).map(|f| judged_at_head(&f.class) && proposed.contains(f.record_path.as_str())).collect()
 }
 
 /// The kind of each shown finding's record, read from the tree whose record judged it, as its title is.
@@ -179,32 +208,30 @@ fn record_at(tree: &dyn Tree, path: &str) -> Option<Parsed> {
     Some(parse_record(scope, &bytes))
 }
 
-/// Each finding's anchored file, from the check of its record (at H, else at B) whose anchor it names; and, when the
-/// change has a cycle, the record file of every id at H.
+/// Each finding's anchored file, in the findings' order, from the check of its record (at H, else at B) whose anchor
+/// it names; and, when the change has a cycle, the record file of every id at H, as shown (`shown_path`). Read by
+/// record path and anchor as written, before either is withheld.
 fn files_of(r: &GateReport, head: &dyn Tree, base: &dyn Tree) -> Result<Files, TreeError> {
     let mut files = Files::default();
+    let mut read: BTreeMap<(&str, &str), Option<String>> = BTreeMap::new();
     for f in &r.findings {
-        let key = (f.record_path.clone(), f.anchor.clone());
-        if files.anchored.contains_key(&key) {
-            continue;
-        }
-        let trees: [&dyn Tree; 2] = [head, base];
-        let found = trees.into_iter().find_map(|t| match record_at(t, &f.record_path)? {
-            Parsed::Valid(rec) => rec
-                .checks
-                .iter()
-                .find(|c| anchor_path(c) == f.anchor)
-                .and_then(|c| anchored_files(c).first().map(|file| (*file).to_owned())),
-            _ => None,
+        let file = read.entry((f.record_path.as_str(), f.anchor.as_str())).or_insert_with(|| {
+            let trees: [&dyn Tree; 2] = [head, base];
+            trees.into_iter().find_map(|t| match record_at(t, &f.record_path)? {
+                Parsed::Valid(rec) => rec
+                    .checks
+                    .iter()
+                    .find(|c| anchor_path(c) == f.anchor)
+                    .and_then(|c| anchored_files(c).first().map(|file| (*file).to_owned())),
+                _ => None,
+            })
         });
-        if let Some(file) = found {
-            files.anchored.insert(key, file);
-        }
+        files.anchored.push(file.clone());
     }
     if r.change_findings.iter().any(|c| matches!(c, ChangeFinding::Cycle { .. })) {
         for rs in folder::status(head)?.records {
             if let Some(id) = rs.id {
-                files.of_id.entry(id.as_str().to_owned()).or_insert(rs.path);
+                files.of_id.entry(id.as_str().to_owned()).or_insert_with(|| shown_path(&rs.path).into_owned());
             }
         }
     }
@@ -213,15 +240,13 @@ fn files_of(r: &GateReport, head: &dyn Tree, base: &dyn Tree) -> Result<Files, T
 
 /// The text of the gate: the header, at most ten findings, every knowledge change and every finding on the change,
 /// the frame's close and the summary; the summary alone when there is nothing to quote. `kinds` holds the kind of
-/// each shown finding's record, in order.
-pub(crate) fn render_gate(r: &GateReport, kinds: &[Option<Kind>], frame: &Frame) -> String {
+/// each shown finding's record, in order, and `proposed` whether it quotes text the branch proposes (`proposed`).
+pub(crate) fn render_gate(r: &GateReport, kinds: &[Option<Kind>], proposed: &[bool], frame: &Frame) -> String {
     let k = &r.knowledge;
-    let proposed: BTreeSet<&str> = k.added.iter().chain(&k.edited).map(String::as_str).collect();
     let mut inner = String::new();
     for (i, f) in r.findings.iter().take(SHOWN).enumerate() {
         // Only H's text is proposed; a finding quoting B's record is unlabelled, the path still listed as edited.
-        let unreviewed = judged_at_head(&f.class) && proposed.contains(f.record_path.as_str());
-        inner += &finding_block(f, kinds.get(i).copied().flatten(), unreviewed);
+        inner += &finding_block(f, kinds.get(i).copied().flatten(), proposed.get(i).copied().unwrap_or_default());
     }
     let more = r.findings.len().saturating_sub(SHOWN);
     if more > 0 {
@@ -367,7 +392,7 @@ mod tests {
     }
 
     fn render(r: &GateReport) -> String {
-        render_gate(r, &[], &Frame::fixed("T"))
+        render_gate(r, &[], &proposed(r), &Frame::fixed("T"))
     }
 
     #[test]
@@ -621,6 +646,72 @@ mod tests {
         ];
         assert_eq!(r.knowledge.followed, followed);
         assert!(!serde_json::to_string(&r).unwrap().contains(key));
+    }
+
+    #[test]
+    fn a_path_keeps_its_directory_and_withholds_a_secret_shaped_name() {
+        let key = "AKIAQ7ZK3M9W2X4V8B6N";
+        let named = |id: &str| format!("c/.knowledge/records/{id}-{key}.md");
+        let w = "c/.knowledge/records/(withheld: secret-shape)";
+        let mut same = finding(Class::Broken { rule: 1 }, &named("a"), "v.yaml#replicas");
+        same.same_content = Some(format!("keys/{key}.yaml"));
+        let id = Id::parse("7k2m9q4r8t1v").unwrap();
+        let mut r = GateReport {
+            findings: vec![same, finding(Class::Stale, "c/.knowledge/records/kept.md", "w.yaml")],
+            change_findings: vec![
+                ChangeFinding::DuplicateId { id, paths: vec![named("b"), "c/d.md".to_owned()] },
+                ChangeFinding::Supersedes { path: named("c"), problem: folder::SupersedeProblem::Itself },
+                ChangeFinding::Cycle { ids: vec![id] },
+                ChangeFinding::SecretShape { path: named("a"), rule: "aws_access_key_id", line: 8, col: 19 },
+            ],
+            knowledge: KnowledgeChanges {
+                added: vec![named("a")],
+                edited: vec![named("e"), "c/e.md".to_owned()],
+                removed: vec![named("r")],
+                followed: vec![("v.yaml".to_owned(), "w.yaml".to_owned())],
+                new_unverifiable: vec![(named("a"), 1, "expression".to_owned())],
+            },
+            ..Default::default()
+        };
+        let kept = r.findings[1].clone();
+        withhold_secrets(&mut r);
+        // The record holding the shape is still matched by its path as written: its text is withheld.
+        assert_eq!((parts(&r.findings[0]), r.findings[0].record_path.as_str()), (("", "", vec![WITHHELD]), w));
+        assert_eq!(r.findings[0].same_content.as_deref(), Some("keys/(withheld: secret-shape)"));
+        assert_eq!(r.findings[1], kept, "a path with no shape is as written");
+        let k = &r.knowledge;
+        assert_eq!((&k.added, &k.edited, &k.removed), (&vec![w.to_owned()], &vec![w.to_owned(), "c/e.md".to_owned()], &vec![w.to_owned()]));
+        assert_eq!(k.new_unverifiable, [(w.to_owned(), 1, "expression".to_owned())]);
+        let texts: Vec<String> = r.change_findings.iter().map(change_text).collect();
+        assert_eq!(
+            texts,
+            [
+                format!("duplicate-id 7k2m9q4r8t1v: {w}, c/d.md"),
+                format!("supersedes {w}: itself"),
+                "cycle 7k2m9q4r8t1v".to_owned(),
+                format!("secret-shape {w} 8:19 (aws_access_key_id)"),
+            ]
+        );
+        assert!(!serde_json::to_string(&r).unwrap().contains(&key[4..]));
+    }
+
+    #[test]
+    fn two_withheld_names_in_one_folder_keep_their_own_labels() {
+        let key = "AKIAQ7ZK3M9W2X4V8B6N";
+        let (added, kept) = (format!("c/r/1-{key}.md"), format!("c/r/2-{key}.md"));
+        let mut r = GateReport {
+            findings: vec![finding(Class::Broken { rule: 1 }, &added, "a"), finding(Class::Broken { rule: 1 }, &kept, "b")],
+            knowledge: KnowledgeChanges { added: vec![added], ..Default::default() },
+            ..Default::default()
+        };
+        // As `run_gate` reads them: by the paths as written, before they are withheld.
+        let labels = proposed(&r);
+        withhold_secrets(&mut r);
+        let text = render_gate(&r, &[], &labels, &Frame::fixed("T"));
+        let w = "c/r/(withheld: secret-shape)";
+        assert!(text.contains(&format!("\n{MORE}{w} (not reviewed: proposed in this branch)\n")), "{text}");
+        assert!(text.contains(&format!("\n{MORE}{w}\n")), "the kept record is not labelled: {text}");
+        assert_eq!(labels, [true, false]);
     }
 
     #[test]

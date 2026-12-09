@@ -1135,3 +1135,122 @@ fn c40_a_renamed_record_with_a_secret_withholds_the_new_value_it_gives() {
     assert!(g.text.stdout.contains(&format!("\n  on the change  secret-shape {moved} ")), "{}", g.text.stdout);
     exits(&g, 0);
 }
+
+/// #758: one test at the sink. Every output that prints a repository path (`status` and its JSON, `context` and its
+/// brief and JSON, `status --base` as text, JSON, `--fail-on` and SARIF) runs over one tree where each kind of path
+/// line names a file whose name holds a secret shape: a record's own name (broken, kept or added, edited, removed, not
+/// judged, a duplicate id, one that supersedes itself, two in a cycle, a secret shape in its text, no match, not
+/// reviewed), a file
+/// in a records folder that is not a record, and the file an anchored file was renamed to. No output prints any part
+/// of the name; each line keeps the directory; no SARIF result is located at a withheld path; and each kind of line
+/// is there, so this test covers it. A new output, or a new line naming a path, belongs in this list.
+#[test]
+fn c44_no_output_prints_a_secret_shaped_path() {
+    const RECORDS: &str = "charts/.knowledge/records";
+    let named = |id: &str| format!("{RECORDS}/{id}-{SECRET}.md");
+    let (added, edited, removed, dup, itself) =
+        (named("2a3b4c5d6e7f"), named("3c4d5e6f7a8b"), named("4d5e6f7a8b9c"), named("5e6f7a8b9c1d"), named("6f7a8b9c1d2e"));
+    let keys = named("7a8b9c1d2e3f");
+    let owner = "checks:\n  - config_key: 'keys/current.yaml#owner'\n    must: '== billing'\n";
+    let r = Repo::new();
+    r.write(VALUES, replicas(2)).write(REC, rec("7k2m9q4r8t1v", TITLE, &must(">= 2"), BODY));
+    r.write("charts/keys/current.yaml", "owner: billing\n").write(&keys, rec("7a8b9c1d2e3f", "Billing owns the keys", owner, "Why.\n"));
+    r.write(&edited, rec("3c4d5e6f7a8b", "Edited", "applies_to: ['api/nothing.yaml']\n", "Before.\n"));
+    r.write(&removed, rec("4d5e6f7a8b9c", "Removed", "", "Why.\n"));
+    let main = r.commit("base");
+    r.git(&["update-ref", "refs/remotes/origin/HEAD", &main]);
+    r.git(&["checkout", "-q", "-b", "change"]);
+    let checks = "checks:\n  - path: 'api/missing.yaml'\n    must: 'exist'\n  - config_key: 'infra/main.tf#replicas'\n    must: '>= 2'\n";
+    r.write("charts/infra/main.tf", "replicas = var.replicas\n");
+    r.write(&added, rec("2a3b4c5d6e7f", "Added", checks, &format!("The key is {SECRET}.\n")));
+    r.write(&edited, rec("3c4d5e6f7a8b", "Edited", "applies_to: ['api/nothing.yaml']\n", "After.\n"));
+    rm(&r, &removed);
+    r.write(&dup, rec("5e6f7a8b9c1d", "Once", "", "Why.\n")).write(&format!("{RECORDS}/5e6f7a8b9c1d-twice.md"), rec("5e6f7a8b9c1d", "Twice", "", "Why.\n"));
+    r.write(&itself, rec("6f7a8b9c1d2e", "Itself", "supersedes: '6f7a8b9c1d2e'\n", "Why.\n"));
+    let (x, y) = (named("8b9c1d2e3f4a"), named("9c1d2e3f4a5b"));
+    r.write(&x, rec("8b9c1d2e3f4a", "X", "supersedes: '9c1d2e3f4a5b'\n", "Why.\n")).write(&y, rec("9c1d2e3f4a5b", "Y", "supersedes: '8b9c1d2e3f4a'\n", "Why.\n"));
+    r.write(&format!("{RECORDS}/{SECRET}.txt"), "not a record\n");
+    r.git(&["mv", "charts/keys/current.yaml", &format!("charts/keys/{SECRET}.yaml")]);
+    r.commit("change");
+
+    // Any 8 of the shape's 16 random characters is a leak.
+    let leaks = |out: &str| out.contains(&SECRET[4..12]) || out.contains(&SECRET[12..]);
+    let g = gate(&r);
+    let mut outs = vec![
+        ("status --base".to_owned(), g.text.stdout.clone()),
+        ("status --base --fail-on broken".to_owned(), g.fail.stdout.clone()),
+        ("status --base --json".to_owned(), g.json.to_string()),
+        ("status --base --sarif".to_owned(), g.sarif.to_string()),
+    ];
+    let runs: [&[&str]; 5] = [
+        &["status"],
+        &["status", "--json"],
+        &["context", VALUES],
+        &["context", "--brief", VALUES],
+        &["context", "--json", VALUES],
+    ];
+    for args in runs {
+        let out = r.run(args);
+        assert_eq!((out.code, out.stderr.as_str()), (0, ""), "{args:?}: {out:?}");
+        outs.push((args.join(" "), out.stdout));
+    }
+    for (what, out) in &outs {
+        assert!(!leaks(out), "{what} printed a secret-shaped path:\n{out}");
+    }
+    let out = |what: &str| outs.iter().find(|(w, _)| w == what).map(|(_, o)| o.as_str()).unwrap();
+
+    // Each kind of line is there, its directory kept and its name withheld.
+    let w = format!("{RECORDS}/(withheld: secret-shape)");
+    let lines = |what: &str, want: &[String]| {
+        let text = out(what);
+        for line in want {
+            assert!(text.contains(line.as_str()), "{what}: no line {line:?} in\n{text}");
+        }
+    };
+    lines("status --base", &[
+        format!("\n           {w} (not reviewed: proposed in this branch)\n"),
+        // A record the branch kept, named alike once withheld, is not labelled: read by its path as written.
+        format!("\n           decision: Billing owns the keys\n           {w}\n"),
+        "\n           same content at charts/keys/(withheld: secret-shape)\n".to_owned(),
+        format!("\n  knowledge  added     {w}\n"),
+        format!("\n  knowledge  edited    {w}\n"),
+        format!("\n  knowledge  removed   {w}\n"),
+        format!("\n  knowledge  not judged  {w} check 2: expression\n"),
+        format!("\n  on the change  duplicate-id 5e6f7a8b9c1d: {w}, {RECORDS}/5e6f7a8b9c1d-twice.md\n"),
+        format!("\n  on the change  supersedes {w}: itself\n"),
+        format!("\n  on the change  secret-shape {w} 12:12 (aws_access_key_id)\n"),
+    ]);
+    let report = &g.json["report"];
+    let record_paths: Vec<&Value> = report["findings"].as_array().unwrap().iter().map(|f| &f["record_path"]).collect();
+    assert!(record_paths.contains(&&json!(w)), "{report:#}");
+    for part in ["added", "edited", "removed"] {
+        assert!(knowledge(&g, part).as_array().unwrap().contains(&json!(w)), "{part}: {report:#}");
+    }
+    let same: Vec<&Value> = report["findings"].as_array().unwrap().iter().map(|f| &f["same_content"]).collect();
+    assert!(same.contains(&&json!("charts/keys/(withheld: secret-shape)")), "{report:#}");
+    // SARIF names the withheld path in its messages and is never located at it, a cycle's record files included.
+    assert_eq!(rule_results(&g, "knowledge/cycle").len(), 1, "{:#}", g.sarif);
+    let sarif = g.sarif.to_string();
+    assert!(sarif.contains(&format!("knowledge added {w}")), "{sarif}");
+    assert!(!sarif.contains("withheld%3A"), "a result located at a withheld path: {:#}", g.sarif);
+    lines("status", &[
+        format!("  broken        {w}\n"),
+        format!("\n  folder-wide   {w}: context for every file in its folder\n"),
+        format!("\n  no match      {w}: applies_to matches no file\n"),
+        format!("\n  not reviewed  {w}: proposed in this branch\n"),
+        format!("\n  not a record  {w}\n"),
+        format!("\n  duplicate id  5e6f7a8b9c1d: {w}, {RECORDS}/5e6f7a8b9c1d-twice.md\n"),
+        format!("\n  supersedes    {w}: itself\n"),
+    ]);
+    let status: Value = serde_json::from_str(out("status --json")).unwrap();
+    for part in ["folder_wide", "matches_nothing", "ignored"] {
+        assert!(status[part].as_array().unwrap().contains(&json!(w)), "{part}: {status:#}");
+    }
+    assert!(status["records"].as_array().unwrap().iter().any(|x| x["record_path"] == json!(w)), "{status:#}");
+    assert!(status["duplicates"][0]["record_paths"].as_array().unwrap().contains(&json!(w)), "{status:#}");
+    assert_eq!(status["supersede_problems"][0]["record_path"], json!(w), "{status:#}");
+    lines("context charts/api/values.yaml", &[format!("{w} (not reviewed: proposed in this branch)\n")]);
+    lines("context --brief charts/api/values.yaml", &[format!("  ({w}, not reviewed)\n")]);
+    let context: Value = serde_json::from_str(out("context --json charts/api/values.yaml")).unwrap();
+    assert!(context["records"].as_array().unwrap().iter().any(|x| x["record_path"] == json!(w)), "{context:#}");
+}

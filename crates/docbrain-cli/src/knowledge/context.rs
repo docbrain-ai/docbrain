@@ -16,7 +16,7 @@ use super::args::ContextArgs;
 use super::exit::Exit;
 use super::frame::{Frame, NOTICE, emit, esc, quote};
 use super::paths::{PathRefusal, Session};
-use super::show::{check_line, clean, state_word};
+use super::show::{check_line, clean, shown_path, state_word};
 use super::status::{REVIEW_UNKNOWN, record_json, untracked_in};
 use super::trees::{Review, open_trees, review, tree_error_line};
 
@@ -162,7 +162,7 @@ fn block(
     let mut out = if head.is_empty() { format!("  {state}\n") } else { format!("  {state:<width$}  {head}\n") };
     let indent = width + 4;
     let label = if proposed { " (not reviewed: proposed in this branch)" } else { "" };
-    out += &format!("{:indent$}{}{label}\n", "", esc(&rs.path));
+    out += &format!("{:indent$}{}{label}\n", "", esc(&shown_path(&rs.path)));
     match file.map(|f| &f.parsed) {
         Some(Parsed::Valid(rec)) => {
             for (c, st) in rec.checks.iter().zip(&rs.checks) {
@@ -188,7 +188,7 @@ fn brief_line(rs: &RecordStatus, width: usize, proposed: bool) -> String {
         line += &esc(clean(t));
     }
     let label = if proposed { ", not reviewed" } else { "" };
-    format!("{line}  ({}{label})\n", esc(&rs.path))
+    format!("{line}  ({}{label})\n", esc(&shown_path(&rs.path)))
 }
 
 /// `context --json`: the records in `status --json`'s shape, each with its first paragraph whole, and what the

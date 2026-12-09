@@ -37,17 +37,17 @@ const RULES: [(&str, &str, &str); 8] = [
     ("knowledge/secret-shape", "warning", "A record file holds a value shaped like a secret."),
 ];
 
-/// What SARIF needs that the report does not carry, read from the trees: each finding's anchored file, by record
-/// path and anchor, and the record file of each id in a cycle.
+/// What SARIF needs that the report does not carry, read from the trees: each finding's anchored file, in the
+/// findings' order, and the record file of each id in a cycle.
 #[derive(Default)]
 pub(crate) struct Files {
-    pub anchored: BTreeMap<(String, String), String>,
+    pub anchored: Vec<Option<String>>,
     pub of_id: BTreeMap<String, String>,
 }
 
 pub(crate) fn sarif(r: &GateReport, files: &Files, version: &str) -> Value {
     let mut results = Vec::new();
-    for f in &r.findings {
+    for (i, f) in r.findings.iter().enumerate() {
         let (rule, word, number) = match &f.class {
             Class::Broken { rule } => (0, "broken", format!(" (rule {rule})")),
             Class::Changed(_) => (1, "changed", String::new()),
@@ -57,8 +57,8 @@ pub(crate) fn sarif(r: &GateReport, files: &Files, version: &str) -> Value {
             // A withheld anchor is located at the file it still names, else at its record: never at the secret.
             shown.strip_suffix('#').unwrap_or(&f.record_path)
         } else {
-            match files.anchored.get(&(f.record_path.clone(), f.anchor.clone())) {
-                Some(file) => file.as_str(),
+            match files.anchored.get(i).and_then(Option::as_deref) {
+                Some(file) => file,
                 None => f.anchor.split_once('#').map_or(f.anchor.as_str(), |(file, _)| file),
             }
         };
@@ -155,6 +155,11 @@ impl<'a> Place<'a> {
     }
 }
 
+/// Whether a result may be located at `path`: one withheld (`shown_path`, `shown_anchor`) names no file to open.
+fn locatable(path: &&str) -> bool {
+    !path.is_empty() && !path.ends_with(WITHHELD_VALUE)
+}
+
 fn location(path: &str) -> Value {
     json!({"physicalLocation": {"artifactLocation": {"uri": uri(path), "uriBaseId": SRCROOT}}})
 }
@@ -170,15 +175,18 @@ fn result(rule: usize, text: String, at: Place<'_>, record_id: &str, place: &str
         "message": {"text": text},
         "partialFingerprints": {FINGERPRINT: fingerprint},
     });
-    if !at.file.is_empty() {
-        let mut here = location(at.file);
-        if let Some((line, col)) = at.region {
+    // A withheld file is no location: the first related file not withheld stands in for it, without its region.
+    let mut paths = std::iter::once(at.file).chain(at.related).filter(locatable);
+    if let Some(file) = paths.next() {
+        let mut here = location(file);
+        if let Some((line, col)) = at.region.filter(|_| file == at.file) {
             here["physicalLocation"]["region"] = json!({"startLine": line, "startColumn": col});
         }
         v["locations"] = json!([here]);
     }
-    if !at.related.is_empty() {
-        v["relatedLocations"] = at.related.iter().map(|p| location(p)).collect();
+    let related: Vec<Value> = paths.map(location).collect();
+    if !related.is_empty() {
+        v["relatedLocations"] = related.into();
     }
     v
 }
@@ -248,8 +256,7 @@ mod tests {
                 new_unverifiable: vec![("n.md".into(), 1, "expression".into())],
             },
         };
-        let mut files = Files::default();
-        files.anchored.insert((RECORD.into(), "a/v.yaml#replicas".into()), "a/v.yaml".into());
+        let mut files = Files { anchored: vec![Some("a/v.yaml".into()), None, None], ..Default::default() };
         files.of_id.insert("2a3b4c5d6e7f".into(), "c1.md".into());
         files.of_id.insert("3b4c5d6e7f8g".into(), "c2.md".into());
         (r, files)
@@ -363,15 +370,60 @@ mod tests {
             },
             ..Default::default()
         };
-        let mut files = Files::default();
-        for anchor in ["a/v.yaml#(withheld: secret-shape)", "(withheld: secret-shape)"] {
-            files.anchored.insert((RECORD.into(), anchor.into()), "keys/AKIAQ7ZK3M9W2X4V8B6N".into());
-        }
+        let files = Files { anchored: vec![Some("keys/AKIAQ7ZK3M9W2X4V8B6N".into()); 2], ..Default::default() };
         let v = sarif(&r, &files, "1");
         let at = |i: usize| results(&v)[i]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"].clone();
         assert_eq!((at(0), at(1)), (json!("a/v.yaml"), json!(uri(RECORD))), "never a file the anchor withholds");
         assert_eq!(results(&v)[2].get("locations"), None, "a withheld followed path is no location");
         assert!(!v.to_string().contains("AKIA"));
+    }
+
+    #[test]
+    fn a_withheld_path_is_named_and_never_located() {
+        let w = "a/.knowledge/records/(withheld: secret-shape)";
+        let mut same = finding(Class::Broken { rule: 1 }, RECORD, "a/v.yaml#replicas");
+        same.same_content = Some("a/keys/(withheld: secret-shape)".into());
+        let r = GateReport {
+            findings: vec![
+                finding(Class::Broken { rule: 1 }, w, "a/v.yaml#replicas"),
+                finding(Class::Broken { rule: 1 }, w, "(withheld: secret-shape)"),
+                same,
+            ],
+            change_findings: vec![
+                ChangeFinding::DuplicateId { id: id("7k2m9q4r8t1v"), paths: vec![w.into(), "d2.md".into()] },
+                ChangeFinding::Cycle { ids: vec![id("2a3b4c5d6e7f"), id("3b4c5d6e7f8g")] },
+                ChangeFinding::SecretShape { path: w.into(), rule: "aws_access_key_id", line: 8, col: 19 },
+            ],
+            knowledge: KnowledgeChanges { added: vec![w.into()], ..Default::default() },
+            ..Default::default()
+        };
+        let mut files = Files { anchored: vec![Some("a/v.yaml".into()); 3], ..Default::default() };
+        files.of_id.insert("2a3b4c5d6e7f".into(), w.into());
+        files.of_id.insert("3b4c5d6e7f8g".into(), "c2.md".into());
+        let v = sarif(&r, &files, "1");
+        let rs = results(&v);
+        let uris = |x: &Value, key: &str| -> Vec<Value> {
+            x.get(key).and_then(Value::as_array).map_or_else(Vec::new, |a| {
+                a.iter().map(|l| l["physicalLocation"]["artifactLocation"]["uri"].clone()).collect()
+            })
+        };
+        let places: Vec<(Vec<Value>, Vec<Value>)> = rs.iter().map(|x| (uris(x, "locations"), uris(x, "relatedLocations"))).collect();
+        assert_eq!(
+            places,
+            [
+                (vec![json!("a/v.yaml")], vec![]),
+                (vec![], vec![]),
+                (vec![json!("a/v.yaml")], vec![json!(uri(RECORD))]),
+                (vec![json!("d2.md")], vec![]),
+                (vec![json!("c2.md")], vec![]),
+                (vec![], vec![]),
+                (vec![], vec![]),
+            ],
+            "{v:#}"
+        );
+        assert!(rs[2]["message"]["text"].as_str().unwrap().ends_with("same content at a/keys/(withheld: secret-shape)"));
+        assert_eq!(rs[6]["message"]["text"], format!("knowledge added {w}"));
+        assert_ne!(rs[5]["partialFingerprints"], rs[6]["partialFingerprints"]);
     }
 
     #[test]

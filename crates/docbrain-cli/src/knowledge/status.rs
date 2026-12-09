@@ -20,7 +20,7 @@ use super::exit::Exit;
 use super::frame::{Frame, NOTICE, emit, esc};
 use super::gate::run_gate;
 use super::paths::Session;
-use super::show::{anchor_path, anchored_files, check_line, check_word, clean, shown, shown_anchor, state_word};
+use super::show::{anchor_path, anchored_files, check_line, check_word, clean, shown, shown_anchor, shown_path, state_word};
 use super::trees::{Review, open_trees, review, tree_error_line};
 
 /// Said once after the summary when no reviewed base is known: no record is shown as reviewed.
@@ -198,7 +198,8 @@ fn head(label: &str, rest: &str) -> String {
 }
 
 fn record_block(rs: &RecordStatus, file: Option<&RecordFile>, untracked: &dyn Fn(&str) -> bool) -> String {
-    let path = esc(&rs.path);
+    let name = shown_path(&rs.path);
+    let path = esc(&name);
     let mut out = match &rs.state {
         RecordState::Superseded { by } => head("superseded", &format!("{path} by {}", by.as_str())),
         st => head(state_word(st), &path),
@@ -231,6 +232,7 @@ fn record_block(rs: &RecordStatus, file: Option<&RecordFile>, untracked: &dyn Fn
 
 /// The lines after the records: folder-wide records, records whose `applies_to` matches no file, records this
 /// branch proposes, records not read, entries that are not records, duplicate ids, `supersedes` problems, cycles.
+/// Every path as shown (`shown_path`).
 fn notes(
     r: &StatusReport,
     review: &Review,
@@ -239,18 +241,18 @@ fn notes(
 ) -> Result<String, TreeError> {
     let mut out = String::new();
     for rs in r.records.iter().filter(|rs| rs.folder_wide) {
-        out += &head("folder-wide", &format!("{}: context for every file in its folder", esc(&rs.path)));
+        out += &head("folder-wide", &format!("{}: context for every file in its folder", esc(&shown_path(&rs.path))));
     }
     for path in matches_nothing(r, tree)? {
-        out += &head("no match", &format!("{}: applies_to matches no file", esc(path)));
+        out += &head("no match", &format!("{}: applies_to matches no file", esc(&shown_path(path))));
     }
     if let Review::Known(proposed) = review {
         for path in proposed.iter().filter(|p| files.contains_key(p.as_str())) {
-            out += &head("not reviewed", &format!("{}: proposed in this branch", esc(path)));
+            out += &head("not reviewed", &format!("{}: proposed in this branch", esc(&shown_path(path))));
         }
     }
     for (scope, n) in &r.over_bound {
-        let folder = esc(&knowledge_dir(scope)).into_owned();
+        let folder = esc(&shown_path(&knowledge_dir(scope))).into_owned();
         let records = if *n == 1 { "record" } else { "records" };
         out += &head(
             "not read",
@@ -259,14 +261,14 @@ fn notes(
     }
     for f in &r.folders {
         for e in &f.ignored {
-            out += &head("not a record", &esc(e));
+            out += &head("not a record", &esc(&shown_path(e)));
         }
         for (id, paths) in &f.duplicates {
-            let paths = paths.iter().map(|p| esc(p)).collect::<Vec<_>>().join(", ");
+            let paths = paths.iter().map(|p| esc(&shown_path(p)).into_owned()).collect::<Vec<_>>().join(", ");
             out += &head("duplicate id", &format!("{}: {paths}", id.as_str()));
         }
         for (path, problem) in &f.supersede_problems {
-            out += &head("supersedes", &format!("{}: {}", esc(path), json!(problem).as_str().unwrap_or_default()));
+            out += &head("supersedes", &format!("{}: {}", esc(&shown_path(path)), json!(problem).as_str().unwrap_or_default()));
         }
         for cycle in &f.cycles {
             out += &head("cycle", &cycle.iter().map(|id| id.as_str()).collect::<Vec<_>>().join(", "));
@@ -341,7 +343,8 @@ fn thousands(n: usize) -> String {
     out
 }
 
-/// `status --json`: the same records in the same order, every value whole and unescaped, in the gate's field names.
+/// `status --json`: the same records in the same order, every value whole and unescaped, in the gate's field names;
+/// every path as shown (`shown_path`).
 pub(crate) fn status_json(r: &StatusReport, review: &Review, tree: &dyn Tree) -> Result<Value, TreeError> {
     let files = record_files(r);
     let records: Vec<Value> =
@@ -351,17 +354,17 @@ pub(crate) fn status_json(r: &StatusReport, review: &Review, tree: &dyn Tree) ->
         "format": 1,
         "notice": NOTICE,
         "records": records,
-        "folder_wide": r.records.iter().filter(|rs| rs.folder_wide).map(|rs| &rs.path).collect::<Vec<_>>(),
-        "matches_nothing": matches_nothing(r, tree)?,
-        "over_bound": r.over_bound.iter().map(|(scope, count)| json!({"folder": knowledge_dir(scope), "count": count})).collect::<Vec<_>>(),
-        "ignored": folders().flat_map(|f| &f.ignored).collect::<Vec<_>>(),
+        "folder_wide": r.records.iter().filter(|rs| rs.folder_wide).map(|rs| shown_path(&rs.path)).collect::<Vec<_>>(),
+        "matches_nothing": matches_nothing(r, tree)?.into_iter().map(shown_path).collect::<Vec<_>>(),
+        "over_bound": r.over_bound.iter().map(|(scope, count)| json!({"folder": shown_path(&knowledge_dir(scope)), "count": count})).collect::<Vec<_>>(),
+        "ignored": folders().flat_map(|f| &f.ignored).map(|e| shown_path(e)).collect::<Vec<_>>(),
         "duplicates": folders()
             .flat_map(|f| &f.duplicates)
-            .map(|(id, paths)| json!({"id": id.as_str(), "record_paths": paths}))
+            .map(|(id, paths)| json!({"id": id.as_str(), "record_paths": paths.iter().map(|p| shown_path(p)).collect::<Vec<_>>()}))
             .collect::<Vec<_>>(),
         "supersede_problems": folders()
             .flat_map(|f| &f.supersede_problems)
-            .map(|(path, problem)| json!({"record_path": path, "problem": problem}))
+            .map(|(path, problem)| json!({"record_path": shown_path(path), "problem": problem}))
             .collect::<Vec<_>>(),
         "cycles": folders()
             .flat_map(|f| &f.cycles)
@@ -381,7 +384,7 @@ pub(crate) fn record_json(rs: &RecordStatus, file: Option<&RecordFile>, review: 
         Review::Known(_) => "reviewed",
     };
     let mut o = json!({
-        "record_path": rs.path,
+        "record_path": shown_path(&rs.path),
         "id": rs.id.as_ref().map(|id| id.as_str()),
         "kind": rs.kind.map(|k| k.as_str()),
         "title": rs.title.as_deref().map(clean),
@@ -532,6 +535,19 @@ mod tests {
             v["over_bound"],
             json!([{"folder": ".knowledge", "count": 5}, {"folder": "charts/.knowledge", "count": 1}])
         );
+    }
+
+    /// #758: a folder not read is named as every path is (`shown_path`). Its shape sits in a directory, before
+    /// `.knowledge`, so the whole path is withheld. The test over every output cannot
+    /// build 100,000 records; this pins the line.
+    #[test]
+    fn a_folder_not_read_withholds_a_secret_shaped_path() {
+        let key = "AKIAQ7ZK3M9W2X4V8B6N";
+        let r = StatusReport { records: Vec::new(), folders: Vec::new(), over_bound: vec![(format!("keys-{key}"), 1)] };
+        let text = render_status(&r, &Review::Unknown, &MemTree::new(), &|_| false, &Frame::fixed("T")).unwrap();
+        assert_eq!(interior(&text), ["  not read      (withheld: secret-shape): 1 record over 100,000 in one pass"]);
+        let v = status_json(&r, &Review::Unknown, &MemTree::new()).unwrap();
+        assert_eq!(v["over_bound"], json!([{"folder": "(withheld: secret-shape)", "count": 1}]));
     }
 
     #[test]
