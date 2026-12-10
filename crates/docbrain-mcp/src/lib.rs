@@ -271,6 +271,28 @@ pub struct JsonRpcError {
 /// call are the only authority on what a caller may do: no tool refuses on a role of its own.
 pub struct McpServer<B: Backend = HttpBackend> {
     backend: B,
+    /// The repository the connector's checkout is a clone of, as its canonical name (`github:owner/repo`): sent
+    /// with each capture so its path premises are tied to it (#522 slice 1a, N10). `None` when the connector runs
+    /// outside a checkout, or inside the server.
+    checkout: Option<String>,
+}
+
+/// A checkout's `origin` remote as the canonical repository name the server ties a capture's paths to, cleaned by
+/// the one repository parser (`docbrain_evidence::repo`): credentials, a query, `.git` and case never leave this
+/// process. `None` for a remote it cannot name (a local path, an ssh alias, an unknown host).
+pub fn repository_from_remote(remote: &str) -> Option<String> {
+    docbrain_evidence::repo::name(remote, &[], docbrain_evidence::repo::Form::Remote).ok().map(|n| n.to_string())
+}
+
+/// The working directory's `origin` remote, read from git; `None` outside a checkout or without git.
+fn origin_remote() -> Option<String> {
+    let out = std::process::Command::new("git")
+        .args(["remote", "get-url", "origin"])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 /// The protocol versions the stdio connector negotiates in `initialize`. It speaks the legacy,
@@ -433,7 +455,8 @@ impl McpServer<HttpBackend> {
         let server_url = std::env::var("DOCBRAIN_SERVER_URL")
             .unwrap_or_else(|_| "http://localhost:3000".to_string());
         let api_key = std::env::var("DOCBRAIN_API_KEY").ok();
-        Self::from_parts(server_url, api_key)
+        let checkout = origin_remote().as_deref().and_then(repository_from_remote);
+        Self::from_parts(server_url, api_key).with_checkout(checkout)
     }
 
     /// Test-friendly constructor that avoids touching process env vars.
@@ -489,7 +512,13 @@ impl McpServer<HttpBackend> {
 
 impl<B: Backend> McpServer<B> {
     pub fn with_backend(backend: B) -> Self {
-        Self { backend }
+        Self { backend, checkout: None }
+    }
+
+    /// The checkout this connector captures from, as a canonical repository name (see [`repository_from_remote`]).
+    pub fn with_checkout(mut self, checkout: Option<String>) -> Self {
+        self.checkout = checkout;
+        self
     }
 
     /// The tools, as `tools/list` answers them (deterministic order).
@@ -1622,7 +1651,11 @@ impl<B: Backend> McpServer<B> {
     /// A 500 is never relabeled a duplicate: only the server's `kind` says what a
     /// refusal is.
     async fn create_fragment(&self, body: &Value) -> Result<Result<Value, String>, String> {
-        let request = ApiRequest::post(ApiPath::fixed("/api/v1/fragments"), body.clone());
+        let mut body = body.clone();
+        if let (Some(checkout), Some(fields)) = (&self.checkout, body.as_object_mut()) {
+            fields.entry("repository").or_insert_with(|| Value::String(checkout.clone()));
+        }
+        let request = ApiRequest::post(ApiPath::fixed("/api/v1/fragments"), body);
         Ok(self.api_request(request).await?.map_err(|f| describe_failure(&f)))
     }
 
