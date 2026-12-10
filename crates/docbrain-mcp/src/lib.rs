@@ -271,10 +271,10 @@ pub struct JsonRpcError {
 /// call are the only authority on what a caller may do: no tool refuses on a role of its own.
 pub struct McpServer<B: Backend = HttpBackend> {
     backend: B,
-    /// The repository the connector's checkout is a clone of, as its canonical name (`github:owner/repo`): sent
-    /// with each capture so its path premises are tied to it (#522 slice 1a, N10). `None` when the connector runs
-    /// outside a checkout, or inside the server.
-    checkout: Option<String>,
+    /// The connector's checkout, as its cleaned remotes in T9's order (see [`checkout_remotes`]): sent with each
+    /// capture, and the server ties its path premises to the one that is a connected repository (#522 slice 1a,
+    /// N10). Empty when the connector runs outside a checkout, or inside the server.
+    checkout: Vec<String>,
 }
 
 /// A checkout's `origin` remote as the canonical repository name the server ties a capture's paths to, cleaned by
@@ -284,15 +284,39 @@ pub fn repository_from_remote(remote: &str) -> Option<String> {
     docbrain_evidence::repo::name(remote, &[], docbrain_evidence::repo::Form::Remote).ok().map(|n| n.to_string())
 }
 
-/// The working directory's `origin` remote, read from git; `None` outside a checkout or without git.
-fn origin_remote() -> Option<String> {
-    let out = std::process::Command::new("git")
-        .args(["remote", "get-url", "origin"])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+/// The checkout at `dir` as T9 sends it (#522 design T9, R522-13): the cleaned remotes of the current branch's
+/// upstream remote, `origin` and `upstream`, in that order, each once, so at most three. A remote that is missing or
+/// that [`repository_from_remote`] cannot name is left out; outside a checkout, or without git, the list is empty.
+/// The server picks the one that is a connected repository, so a fork's `origin` never hides the `upstream` DocBrain
+/// knows. One function for every client that sends a checkout (the connector here; the hook can call it too).
+pub fn checkout_remotes(dir: &std::path::Path) -> Vec<String> {
+    let git = |args: &[&str]| -> Option<String> {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        (out.status.success() && !text.is_empty()).then_some(text)
+    };
+    // The branch's upstream remote (`branch.<name>.remote`); none on a detached head or an untracked branch, and a
+    // value git would read as an option is never passed on.
+    let branch_remote = git(&["branch", "--show-current"])
+        .and_then(|b| git(&["config", "--get", &format!("branch.{b}.remote")]))
+        .filter(|r| !r.starts_with('-'));
+    let remotes = branch_remote.iter().map(String::as_str).chain(["origin", "upstream"]);
+    let mut names: Vec<String> = Vec::new();
+    for remote in remotes {
+        if let Some(name) = git(&["remote", "get-url", remote]).as_deref().and_then(repository_from_remote)
+            && !names.contains(&name)
+        {
+            names.push(name);
+        }
+    }
+    names
 }
 
 /// The protocol versions the stdio connector negotiates in `initialize`. It speaks the legacy,
@@ -455,7 +479,7 @@ impl McpServer<HttpBackend> {
         let server_url = std::env::var("DOCBRAIN_SERVER_URL")
             .unwrap_or_else(|_| "http://localhost:3000".to_string());
         let api_key = std::env::var("DOCBRAIN_API_KEY").ok();
-        let checkout = origin_remote().as_deref().and_then(repository_from_remote);
+        let checkout = std::env::current_dir().map(|dir| checkout_remotes(&dir)).unwrap_or_default();
         Self::from_parts(server_url, api_key).with_checkout(checkout)
     }
 
@@ -512,11 +536,11 @@ impl McpServer<HttpBackend> {
 
 impl<B: Backend> McpServer<B> {
     pub fn with_backend(backend: B) -> Self {
-        Self { backend, checkout: None }
+        Self { backend, checkout: Vec::new() }
     }
 
-    /// The checkout this connector captures from, as a canonical repository name (see [`repository_from_remote`]).
-    pub fn with_checkout(mut self, checkout: Option<String>) -> Self {
+    /// The checkout this connector captures from, as its cleaned remotes in T9's order (see [`checkout_remotes`]).
+    pub fn with_checkout(mut self, checkout: Vec<String>) -> Self {
         self.checkout = checkout;
         self
     }
@@ -1652,8 +1676,11 @@ impl<B: Backend> McpServer<B> {
     /// refusal is.
     async fn create_fragment(&self, body: &Value) -> Result<Result<Value, String>, String> {
         let mut body = body.clone();
-        if let (Some(checkout), Some(fields)) = (&self.checkout, body.as_object_mut()) {
-            fields.entry("repository").or_insert_with(|| Value::String(checkout.clone()));
+        if !self.checkout.is_empty()
+            && let Some(fields) = body.as_object_mut()
+        {
+            let sent = self.checkout.iter().cloned().map(Value::String).collect();
+            fields.entry("repositories").or_insert_with(|| Value::Array(sent));
         }
         let request = ApiRequest::post(ApiPath::fixed("/api/v1/fragments"), body);
         Ok(self.api_request(request).await?.map_err(|f| describe_failure(&f)))

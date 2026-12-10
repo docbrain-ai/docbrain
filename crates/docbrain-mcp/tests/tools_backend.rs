@@ -266,21 +266,24 @@ async fn an_unknown_tool_is_a_protocol_error() {
     assert_eq!((result, error), (None, Some(-32602)));
 }
 
-/// #522 slice 1a (N10, T1): both capture tools send the checkout's cleaned remote, so the server ties each path
-/// premise to that repository. The server's in-process door has no checkout and sends none.
+/// #522 slice 1a (N10, T1, T9): both capture tools send the checkout's cleaned remotes, in T9's order, so the server
+/// ties each path premise to the one that is a connected repository. The server's in-process door has no checkout
+/// and sends none.
 #[tokio::test]
-async fn both_capture_tools_send_the_checkouts_cleaned_remote() {
+async fn both_capture_tools_send_the_checkouts_cleaned_remotes() {
     let backend = Recording::ok(json!({"id": ID, "status": "indexed"}));
-    let server = McpServer::with_backend(backend.clone()).with_checkout(Some("github:acme/app".to_string()));
+    let remotes = vec!["github:someone/app".to_string(), "github:acme/app".to_string()];
+    let server = McpServer::with_backend(backend.clone()).with_checkout(remotes);
     call(&server, "docbrain_annotate", json!({"file_path": "a.rs", "annotation": "why"})).await;
     call(&server, "docbrain_commit_capture", json!({"intent": "why", "file_paths": ["a.rs"]})).await;
-    let repos: Vec<Value> = backend.sent().iter().map(|r| r.body.as_ref().expect("a body")["repository"].clone()).collect();
-    assert_eq!(repos, vec![json!("github:acme/app"), json!("github:acme/app")]);
+    let repos: Vec<Value> = backend.sent().iter().map(|r| r.body.as_ref().expect("a body")["repositories"].clone()).collect();
+    let sent = json!(["github:someone/app", "github:acme/app"]);
+    assert_eq!(repos, vec![sent.clone(), sent]);
 
     let in_process = Recording::ok(json!({"id": ID, "status": "indexed"}));
     let server = McpServer::with_backend(in_process.clone());
     call(&server, "docbrain_annotate", json!({"file_path": "a.rs", "annotation": "why"})).await;
-    assert!(in_process.sent()[0].body.as_ref().expect("a body").get("repository").is_none(), "no checkout, no repository");
+    assert!(in_process.sent()[0].body.as_ref().expect("a body").get("repositories").is_none(), "no checkout, no remotes");
 }
 
 /// The checkout's remote is cleaned by the one repository parser: credentials, `.git` and case never reach the server.
