@@ -90,7 +90,8 @@ fn a_git_failure_is_passed_on_in_one_line() {
     }
 }
 
-/// Offline: no server is resolved, no sign-in is read, no socket is opened. A server is reachable and named, the
+/// Offline in a checkout with no remote DocBrain can name (one that names a repository asks for its decisions:
+/// `knowledge_context_v2`): no server is resolved, no sign-in is read, no socket is opened. A server is reachable and named, the
 /// sign-in setting is one the online commands refuse, and the file the online commands tidy away is there.
 #[test]
 fn never_opens_a_socket() {

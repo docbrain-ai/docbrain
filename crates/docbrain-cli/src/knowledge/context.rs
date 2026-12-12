@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! `docbrain context <paths>`: the records that apply to files, in the order of `SEMANTICS.md` §Routing, the first
 //! 20 unless `--all`. `--brief` gives one line per record in at most 4,096 bytes; nothing at all when none applies.
+//! When the checkout names a repository, the team's decisions tied to the files follow the records (`decisions`).
 
 use std::path::Path;
 
@@ -13,6 +14,7 @@ use docbrain_knowledge::tree::{Tree, TreeError};
 use serde_json::{Value, json};
 
 use super::args::ContextArgs;
+use super::decisions::{self, Server, Target};
 use super::exit::Exit;
 use super::frame::{Frame, NOTICE, emit, esc, quote};
 use super::paths::{PathRefusal, Session};
@@ -23,14 +25,15 @@ use super::trees::{Review, open_trees, review, tree_error_line};
 /// The most `--brief` prints, every line counted.
 const BRIEF_MAX_BYTES: usize = 4096;
 
-pub(crate) fn run_context(args: ContextArgs) -> Exit {
-    context(&args).unwrap_or_else(|line| {
+/// `target` resolves the server and key; it is called only when the checkout names a repository.
+pub(crate) fn run_context(args: ContextArgs, target: &dyn Fn() -> Result<Target, String>) -> Exit {
+    context(&args, target).unwrap_or_else(|line| {
         eprintln!("{line}");
         Exit::Usage
     })
 }
 
-fn context(args: &ContextArgs) -> Result<Exit, String> {
+fn context(args: &ContextArgs, target: &dyn Fn() -> Result<Target, String>) -> Result<Exit, String> {
     let cwd = std::env::current_dir().map_err(|e| format!("cannot read the current directory: {e}"))?;
     if args.paths.iter().any(String::is_empty) {
         return Err("an empty path names no file".to_owned());
@@ -52,15 +55,35 @@ fn context(args: &ContextArgs) -> Result<Exit, String> {
     let (report, files) = route::context_with_files(&j.h, &paths, cap).map_err(|e| tree_error_line(&e))?;
     // The review is read only when there is a record to label.
     let reviewed = if report.records.is_empty() { Review::Unknown } else { review(&s, &j, args.base.as_deref()) };
+    // #522 T9: the checkout's cleaned remotes; none (no remote DocBrain can name) means no repository to ask about.
+    let remotes = docbrain_evidence::checkout::remotes(&cwd);
+    let server = (!remotes.is_empty()).then(|| decisions::ask(target(), &remotes, &paths));
     let text = if args.json {
-        format!("{:#}\n", context_json(&report, &files, &reviewed))
+        let mut v = context_json(&report, &files, &reviewed);
+        if let Some(server) = &server {
+            v["server"] = server.json();
+        }
+        format!("{v:#}\n")
     } else {
         let frame = Frame::new().map_err(|e| format!("{e:#}"))?;
         let untracked = untracked_in(s.top.as_deref());
-        render_context(&report, &files, &reviewed, args.base.as_deref(), args.brief, &frame, &untracked)
+        let records = render_context(&report, &files, &reviewed, args.base.as_deref(), args.brief, &frame, &untracked);
+        with_server(records, server.as_ref())
     };
     emit(&text).map_err(|e| format!("cannot write the output: {e}"))?;
     Ok(Exit::Ok)
+}
+
+/// The records' text, then the server's: its text unchanged, or N7's line, set apart by a blank line.
+fn with_server(records: String, server: Option<&Server>) -> String {
+    let Some(server) = server else { return records };
+    let mut out = records;
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    out.push_str(&server.text());
+    out.push('\n');
+    out
 }
 
 /// Whether `path` names a directory: the root, a directory in the work tree (a symbolic link is not followed), or

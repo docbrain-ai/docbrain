@@ -3,6 +3,7 @@
 
 pub mod builder;
 pub mod chain;
+pub mod checkout;
 pub mod checkpoint;
 pub mod container;
 pub mod ed25519_pin;
