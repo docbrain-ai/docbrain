@@ -649,6 +649,10 @@ enum CiAction {
         /// PR author (email or username)
         #[arg(long)]
         author: Option<String>,
+        /// Space key to write into (e.g., "PLATFORM"). Required when the API key is
+        /// limited to some spaces; omit for the general space.
+        #[arg(long)]
+        space: Option<String>,
     },
     /// Capture deployment context as a knowledge fragment
     DeployCapture {
@@ -667,6 +671,10 @@ enum CiAction {
         /// Config diff (e.g., from `diff prev.yaml current.yaml`)
         #[arg(long)]
         config_diff: Option<String>,
+        /// Space key to write into (e.g., "PLATFORM"). Required when the API key is
+        /// limited to some spaces; omit for the general space.
+        #[arg(long)]
+        space: Option<String>,
     },
 }
 
@@ -6947,11 +6955,12 @@ async fn handle_ci(server_url: &str, action: CiAction, api_key: &str) -> Result<
             changed_files,
             labels,
             author,
+            space,
         } => {
             ci_analyze(
                 server_url, api_key, pr_number, &repo, &pr_title, pr_body.as_deref(),
                 diff_stat.as_deref(), changed_files.as_deref(), labels.as_deref(),
-                author.as_deref(),
+                author.as_deref(), space.as_deref(),
             )
             .await
         }
@@ -6961,10 +6970,11 @@ async fn handle_ci(server_url: &str, action: CiAction, api_key: &str) -> Result<
             environment,
             changelog,
             config_diff,
+            space,
         } => {
             ci_deploy_capture(
                 server_url, api_key, &service, &version, &environment,
-                changelog.as_deref(), config_diff.as_deref(),
+                changelog.as_deref(), config_diff.as_deref(), space.as_deref(),
             )
             .await
         }
@@ -7000,6 +7010,7 @@ async fn ci_analyze(
     changed_files: Option<&str>,
     labels: Option<&str>,
     author: Option<&str>,
+    space: Option<&str>,
 ) -> Result<()> {
     let client = reqwest::Client::new();
     let mut body = serde_json::json!({
@@ -7022,6 +7033,11 @@ async fn ci_analyze(
     }
     if let Some(v) = author {
         body["author"] = serde_json::Value::String(v.to_string());
+    }
+    // Left out unless given: the server's rule for no space is the general space, and a key with no
+    // space limit gets the body it always got.
+    if let Some(v) = space {
+        body["space"] = serde_json::Value::String(v.to_string());
     }
 
     let response = client
@@ -7075,6 +7091,7 @@ struct DeployCaptureCliResponse {
     summary: String,
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn ci_deploy_capture(
     server_url: &str,
     api_key: &str,
@@ -7083,6 +7100,7 @@ async fn ci_deploy_capture(
     environment: &str,
     changelog: Option<&str>,
     config_diff: Option<&str>,
+    space: Option<&str>,
 ) -> Result<()> {
     let client = reqwest::Client::new();
     let mut body = serde_json::json!({
@@ -7096,6 +7114,10 @@ async fn ci_deploy_capture(
     }
     if let Some(v) = config_diff {
         body["config_diff"] = serde_json::Value::String(v.to_string());
+    }
+    // As in `ci_analyze`: left out unless given.
+    if let Some(v) = space {
+        body["space"] = serde_json::Value::String(v.to_string());
     }
 
     let response = client
