@@ -1823,7 +1823,18 @@ fn gap_cluster_id(args: &Value) -> Result<Option<String>, String> {
 fn capture_report(result: &Value) -> String {
     let id = result["id"].as_str().unwrap_or("unknown");
     let status = result["status"].as_str().unwrap_or("unknown");
-    format!("Fragment ID: {id} | Status: {status}{}", warning_lines(result))
+    format!("Fragment ID: {id} | Status: {status}{}{}", repository_line(result), warning_lines(result))
+}
+
+/// #1095 (H6): `\nRepository: <name> (public)` only when the server marked the connected repository public (from the
+/// forge's recorded visibility), `(not public)` for any other answer; nothing when the server named no repository, or
+/// a name that is empty or holds a control character (it would forge a line of the agent's report).
+fn repository_line(result: &Value) -> String {
+    let Some(name) = result["repository"]["name"].as_str().filter(|n| !n.is_empty() && !n.chars().any(char::is_control)) else {
+        return String::new();
+    };
+    let public = if result["repository"]["public"].as_bool() == Some(true) { "public" } else { "not public" };
+    format!("\nRepository: {name} ({public})")
 }
 
 /// One `\nWarning: ` line per server warning, in the server's words (a create's and an edit's).
