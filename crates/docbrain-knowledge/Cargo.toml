@@ -19,6 +19,8 @@ toml_edit = { version = "=0.22.27", default-features = false, features = ["parse
 hcl-edit = "=0.10.0"
 getrandom = "0.3"
 serde = { version = "1", features = ["derive"] }
+# `code_premise` names a repository with the one repository parser, `docbrain_evidence::repo::name`.
+docbrain-evidence = { path = "../docbrain-evidence", version = "1.5" }
 
 [dev-dependencies]
 proptest = "1"
