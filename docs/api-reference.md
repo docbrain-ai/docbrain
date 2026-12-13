@@ -1775,6 +1775,10 @@ Detect onboarding gaps — common questions from new hires that are poorly cover
 
 ## Doc Maintenance
 
+A key limited to spaces sees and acts on only the fix proposals for documents in those spaces. The list and the
+counts leave out every other proposal, and apply and reject return `404` for it, the same as for an id that doesn't
+exist.
+
 ### GET /api/v1/maintenance/fixes
 
 List auto-detected fix proposals (contradictions, broken links, version bumps).
@@ -1785,17 +1789,17 @@ List auto-detected fix proposals (contradictions, broken links, version bumps).
 
 Apply a fix proposal. **Requires authentication.**
 
-**Response:** `200 OK`
+**Response:** `200 OK`, or `404 Not Found` if no pending proposal with that id is in your spaces.
 
 ### POST /api/v1/maintenance/fixes/{id}/reject
 
 Reject a fix proposal. **Requires authentication.**
 
-**Response:** `200 OK`
+**Response:** `200 OK`, or `404 Not Found` if no pending proposal with that id is in your spaces.
 
 ### GET /api/v1/maintenance/stats
 
-Aggregate fix proposal statistics.
+Aggregate fix proposal statistics for the documents in your spaces.
 
 **Response:**
 ```json
