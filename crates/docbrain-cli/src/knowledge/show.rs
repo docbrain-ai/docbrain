@@ -4,11 +4,21 @@
 use std::borrow::Cow;
 
 use docbrain_knowledge::check::{CheckState, RecordState};
+use docbrain_knowledge::folder::{Unlisted, UnlistedFolder};
 use docbrain_knowledge::record::{Anchor, Check};
 use docbrain_knowledge::secret;
 use docbrain_knowledge::{Fail, Shown};
 
 use super::frame::esc;
+
+/// A records folder git holds as a link or a submodule, as every surface says it (#1004).
+pub(crate) fn unlisted_line(u: &UnlistedFolder) -> String {
+    let is = match u.is {
+        Unlisted::Link => "a link",
+        Unlisted::Submodule => "a submodule",
+    };
+    format!("{}: records folder is {is}", esc(&u.folder))
+}
 
 /// A check's anchor in one string, as a command prints it (`shown_anchor`): a `path`'s root glob; a `config_key`'s
 /// first file and key path, with how many layers follow; a `code` check's file.

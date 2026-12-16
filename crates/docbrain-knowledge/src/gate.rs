@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::bounds::{ANCHORED_READ_MAX, RECORD_FILE_MAX, RECORDS_PER_PASS};
 use crate::check::{CheckState, check_inputs, eval_check};
-use crate::folder::{Folder, RecordFile, SupersedeProblem, folder_scopes_above, is_record, load_folders_counted, records_dir, scope_of};
+use crate::folder::{Folder, RecordFile, SupersedeProblem, UnlistedFolder, folder_scopes_above, is_record, load_folders_counted, records_dir, scope_of};
 use crate::path::{RepoGlob, starting_with};
 use crate::reason::{Fail, Unverifiable};
 use crate::record::{Anchor, Check, Expectation, Id, Parsed, Record, Verb};
@@ -96,6 +96,8 @@ pub struct GateReport {
     /// Checks rule 1 excused whose inputs or folder the change touched.
     pub broken_before: usize,
     pub knowledge: KnowledgeChanges,
+    /// The folders read at the head whose records folder git holds as a link or a submodule: not read (#1004).
+    pub unlisted: Vec<UnlistedFolder>,
 }
 
 impl ChangeKind {
@@ -367,7 +369,9 @@ fn run_within(base: &dyn Tree, head: &dyn Tree, changed: &ChangedPaths, every: b
     let (base_folders, base_over) = load_folders_counted(base, &folder_scopes_above(base, paths)?, budget)?;
     let (head_folders, head_over) = load_folders_counted(head, &folder_scopes_above(head, paths)?, budget)?;
     let pass = Pass { base, head, changed, head_folders: &head_folders };
-    judge(&pass, &live_checks(&base_folders), &live_checks(&head_folders), every || base_over || head_over)
+    let mut report = judge(&pass, &live_checks(&base_folders), &live_checks(&head_folders), every || base_over || head_over)?;
+    report.unlisted = head_folders.iter().filter_map(|f| f.unlisted.clone()).collect();
+    Ok(report)
 }
 
 /// Every path added, removed, or with another mode or oid, from full listings of both trees.
@@ -510,7 +514,7 @@ fn judge(pass: &Pass<'_>, in_base: &[Live<'_>], in_head: &[Live<'_>], every: boo
 
     let knowledge = knowledge_changes(pass, followed, new_unverifiable)?;
     let change_findings = change_findings(pass.head, pass.head_folders, &knowledge)?;
-    Ok(GateReport { findings, change_findings, broken_before, knowledge })
+    Ok(GateReport { findings, change_findings, broken_before, knowledge, unlisted: Vec::new() })
 }
 
 /// What happened to B's record, found by id among H's records that have one (the first live by path,

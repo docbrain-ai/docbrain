@@ -16,7 +16,7 @@ use super::exit::Exit;
 use super::frame::{Frame, NOTICE, emit, esc, quote};
 use super::paths::Session;
 use super::sarif::{Files, sarif};
-use super::show::{WITHHELD_VALUE, anchor_path, anchored_files, shown_anchor, shown_path};
+use super::show::{WITHHELD_VALUE, anchor_path, anchored_files, shown_anchor, shown_path, unlisted_line};
 use super::status::{Pathspec, verdict};
 use super::trees::{open_trees, tree_error_line};
 
@@ -104,8 +104,9 @@ pub(crate) fn outcome(r: &GateReport, fail_on: bool, ps: &Pathspec) -> GateOutco
 /// for a reason) is withheld whoever wrote it; a value read for a reason reaches here already withheld, screened whole
 /// before its cut (`Shown`). An anchor, a finding's, a moved one or a followed one, is shown without its
 /// secret-shaped part (`shown_anchor`). Every path the report names (a finding's record and the file with its
-/// content, a record the change added, edited, removed or could not judge, a record a finding on the change names)
-/// keeps its directory and withholds a secret-shaped name (`shown_path`, #758); read it before this runs.
+/// content, a record the change added, edited, removed or could not judge, a record a finding on the change names, a
+/// records folder not read) keeps its directory and withholds a secret-shaped name (`shown_path`, #758); read it
+/// before this runs.
 pub(crate) fn withhold_secrets(r: &mut GateReport) {
     let secret: BTreeSet<String> = r
         .change_findings
@@ -171,6 +172,7 @@ pub(crate) fn withhold_secrets(r: &mut GateReport) {
             ChangeFinding::Cycle { .. } => {}
         }
     }
+    r.unlisted.iter_mut().for_each(|u| path(&mut u.folder));
 }
 
 /// Whether H's record judged a finding, so its title and paragraph are H's text: rule 1 and `stale`. Rule 2 and
@@ -253,7 +255,7 @@ pub(crate) fn render_gate(r: &GateReport, kinds: &[Option<Kind>], proposed: &[bo
         let findings = if more == 1 { "finding" } else { "findings" };
         inner += &format!("  {more} more {findings}: --json or --sarif lists every one.\n");
     }
-    inner += &knowledge_lines(k);
+    inner += &knowledge_lines(k, r);
     inner += &change_lines(&r.change_findings);
     if inner.is_empty() {
         return summary(r);
@@ -290,7 +292,7 @@ fn finding_block(f: &Finding, kind: Option<Kind>, proposed: bool) -> String {
     out + &quote(&f.first_paragraph, MORE.len())
 }
 
-fn knowledge_lines(k: &KnowledgeChanges) -> String {
+fn knowledge_lines(k: &KnowledgeChanges, r: &GateReport) -> String {
     let mut out = String::new();
     let mut line = |label: &str, rest: &str| out += &format!("  knowledge  {label:<8}  {rest}\n");
     for p in &k.added {
@@ -307,6 +309,9 @@ fn knowledge_lines(k: &KnowledgeChanges) -> String {
     }
     for (p, i, code) in &k.new_unverifiable {
         line("not judged", &format!("{} check {}: {}", esc(p), i + 1, esc(code)));
+    }
+    for u in &r.unlisted {
+        line("not read", &unlisted_line(u));
     }
     out
 }
@@ -671,10 +676,17 @@ mod tests {
                 followed: vec![("v.yaml".to_owned(), "w.yaml".to_owned())],
                 new_unverifiable: vec![(named("a"), 1, "expression".to_owned())],
             },
+            unlisted: vec![
+                folder::UnlistedFolder { folder: format!("keys-{key}/.knowledge/records"), is: folder::Unlisted::Link },
+                folder::UnlistedFolder { folder: "c/.knowledge".to_owned(), is: folder::Unlisted::Submodule },
+            ],
             ..Default::default()
         };
         let kept = r.findings[1].clone();
         withhold_secrets(&mut r);
+        // #1004's records folder not read: its shape sits in a directory, so it is withheld whole.
+        let unlisted: Vec<(&str, folder::Unlisted)> = r.unlisted.iter().map(|u| (u.folder.as_str(), u.is)).collect();
+        assert_eq!(unlisted, [(WITHHELD_VALUE, folder::Unlisted::Link), ("c/.knowledge", folder::Unlisted::Submodule)]);
         // The record holding the shape is still matched by its path as written: its text is withheld.
         assert_eq!((parts(&r.findings[0]), r.findings[0].record_path.as_str()), (("", "", vec![WITHHELD]), w));
         assert_eq!(r.findings[0].same_content.as_deref(), Some("keys/(withheld: secret-shape)"));

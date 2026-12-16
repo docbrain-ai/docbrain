@@ -18,7 +18,7 @@ use super::decisions::{self, Server, Target};
 use super::exit::Exit;
 use super::frame::{Frame, NOTICE, emit, esc, quote};
 use super::paths::{PathRefusal, Session};
-use super::show::{check_line, clean, shown_path, state_word};
+use super::show::{check_line, clean, shown_path, shown_unlisted, state_word, unlisted_line};
 use super::status::{REVIEW_UNKNOWN, record_json, untracked_in};
 use super::trees::{Review, open_trees, review, tree_error_line};
 
@@ -106,8 +106,10 @@ pub(crate) fn render_context(
     frame: &Frame,
     untracked: &dyn Fn(&str) -> bool,
 ) -> String {
+    // Each records folder on the way up that git holds as a link or a submodule, after everything else (#1004).
+    let notes: Vec<String> = r.unlisted.iter().map(|u| format!("{}; its records are not read.\n", unlisted_line(u))).collect();
     if r.records.is_empty() {
-        return if brief { String::new() } else { "No records apply.\n".to_owned() };
+        return if brief { notes_within(&notes, BRIEF_MAX_BYTES) } else { "No records apply.\n".to_owned() + &notes.concat() };
     }
     let width = r.records.iter().map(|rs| state_word(&rs.state).len()).max().unwrap_or_default();
     let proposed = |rs: &RecordStatus| matches!(review, Review::Known(p) if p.contains(&rs.path));
@@ -122,7 +124,27 @@ pub(crate) fn render_context(
         r.records.iter().enumerate().map(|(i, rs)| block(rs, files.get(i), width, proposed(rs), untracked)).collect()
     };
     let budget = if brief { BRIEF_MAX_BYTES } else { usize::MAX };
-    shown_within(r, &lines, &unknown, frame, budget)
+    // The longest tail is the one with no record shown; the notes fit beside it, so the budget always holds.
+    let cut = r.records.iter().filter(|rs| matches!(rs.state, RecordState::Broken | RecordState::Stale)).count();
+    let worst = overflow(r.more.saturating_add(r.records.len()), r.more_broken_or_stale.saturating_add(cut));
+    let notes = notes_within(&notes, budget.saturating_sub(worst.len() + unknown.len()));
+    shown_within(r, &lines, &(unknown + &notes), frame, budget)
+}
+
+/// The first notes, in order, that fit `room` bytes with the line that counts the rest; every note when all fit,
+/// and nothing when not even the count fits.
+fn notes_within(notes: &[String], room: usize) -> String {
+    let rest = |n: usize| if n == 0 { String::new() } else { format!("{n} more records folders not read: docbrain status\n") };
+    let (mut kept, mut used) = (None, 0);
+    for k in 0..=notes.len() {
+        if used + rest(notes.len() - k).len() <= room {
+            kept = Some(k);
+        }
+        if let Some(n) = notes.get(k) {
+            used += n.len();
+        }
+    }
+    kept.map(|k| notes[..k].concat() + &rest(notes.len() - k)).unwrap_or_default()
 }
 
 /// The most records, in order, whose lines fit `budget` with the frame, the overflow line and `unknown`; the
@@ -237,6 +259,7 @@ pub(crate) fn context_json(r: &ContextReport, files: &[RecordFile], review: &Rev
         "records": records,
         "more": r.more,
         "more_broken_or_stale": r.more_broken_or_stale,
+        "unlisted": r.unlisted.iter().map(shown_unlisted).collect::<Vec<_>>(),
     })
 }
 
@@ -246,7 +269,7 @@ mod tests {
     use docbrain_knowledge::MemTree;
     use docbrain_knowledge::bounds::CONTEXT_CAP;
     use docbrain_knowledge::check::RecordState;
-    use docbrain_knowledge::folder::RecordStatus;
+    use docbrain_knowledge::folder::{RecordStatus, Unlisted, UnlistedFolder};
     use docbrain_knowledge::record::Kind;
     use docbrain_knowledge::route;
     use proptest::prelude::*;
@@ -340,7 +363,7 @@ mod tests {
 
     #[test]
     fn overflow_counts_hidden_broken_or_stale() {
-        let one = ContextReport { records: vec![status(0, "t", RecordState::Holds)], more: 5, more_broken_or_stale: 0 };
+        let one = ContextReport { records: vec![status(0, "t", RecordState::Holds)], more: 5, more_broken_or_stale: 0, unlisted: Vec::new() };
         assert!(render(&one, &[], &known(), false).ends_with(&format!("--- end T\n{}\n", overflow(5, 0))));
         let two = ContextReport { more_broken_or_stale: 2, ..one.clone() };
         assert!(render(&two, &[], &known(), false).ends_with(&format!("--- end T\n{}\n", overflow(5, 2))));
@@ -348,7 +371,7 @@ mod tests {
         // The brief's byte cap cuts records too: each is counted, and each broken or stale one with it.
         let states = |i: usize| if i.is_multiple_of(3) { RecordState::Broken } else { RecordState::Holds };
         let records: Vec<RecordStatus> = (0..30).map(|i| status(i, &"x".repeat(300), states(i))).collect();
-        let r = ContextReport { records, more: 2, more_broken_or_stale: 1 };
+        let r = ContextReport { records, more: 2, more_broken_or_stale: 1, unlisted: Vec::new() };
         let text = render(&r, &[], &known(), true);
         let shown = text.lines().filter(|l| l.starts_with("  ")).count();
         assert!((1..30).contains(&shown), "{text}");
@@ -363,9 +386,10 @@ mod tests {
             records: vec![status(0, &"x".repeat(5000), RecordState::Stale)],
             more: 0,
             more_broken_or_stale: 0,
+            unlisted: Vec::new(),
         };
         assert_eq!(render(&r, &[], &known(), true), format!("{}\n", overflow(1, 1)), "a line over the cap is counted");
-        let none = ContextReport { records: Vec::new(), more: 0, more_broken_or_stale: 0 };
+        let none = ContextReport { records: Vec::new(), more: 0, more_broken_or_stale: 0, unlisted: Vec::new() };
         assert_eq!(render(&none, &[], &known(), false), "No records apply.\n");
         assert_eq!(render(&none, &[], &Review::Unknown, true), "", "the hook stays silent");
         assert_eq!(render(&none, &[], &Review::Unknown, false), "No records apply.\n");
@@ -408,16 +432,31 @@ mod tests {
             more in 0usize..5000,
             more_bs in 0usize..50,
             unknown in any::<bool>(),
+            unlisted in proptest::collection::vec((title(), any::<bool>()), 0..40),
         ) {
             // No record routed, none hidden: the crate's cap is at least one.
             let more = if records.is_empty() { 0 } else { more };
             let more_bs = more_bs.min(more);
             let records: Vec<RecordStatus> =
                 records.iter().enumerate().map(|(i, (t, s))| status(i, t, s.clone())).collect();
-            let r = ContextReport { records: records.clone(), more, more_broken_or_stale: more_bs };
+            let unlisted: Vec<UnlistedFolder> = unlisted
+                .into_iter()
+                .map(|(folder, link)| UnlistedFolder { folder, is: if link { Unlisted::Link } else { Unlisted::Submodule } })
+                .collect();
+            let r = ContextReport { records: records.clone(), more, more_broken_or_stale: more_bs, unlisted };
             let review = if unknown { Review::Unknown } else { known() };
             let text = render(&r, &[], &review, true);
             prop_assert!(text.len() <= 4096, "{} bytes", text.len());
+            // #1004's notes: the first ones in order, then the line counting the rest.
+            const NOTE: &str = "; its records are not read.";
+            const REST: &str = " more records folders not read: docbrain status";
+            let notes: Vec<&str> = text.lines().filter(|l| l.ends_with(NOTE)).collect();
+            let want: Vec<String> = r.unlisted.iter().map(|u| format!("{}{NOTE}", unlisted_line(u))).collect();
+            let got: Vec<String> = notes.iter().map(|l| (*l).to_owned()).collect();
+            prop_assert_eq!(&want[..notes.len()], got.as_slice());
+            let rest = want.len() - notes.len();
+            prop_assert_eq!(text.contains(&format!("\n{rest}{REST}\n")) || text.starts_with(&format!("{rest}{REST}\n")), rest > 0);
+            let text: String = text.lines().filter(|l| !l.ends_with(NOTE) && !l.ends_with(REST)).map(|l| format!("{l}\n")).collect();
             let shown: Vec<&str> = text.lines().filter(|l| l.starts_with("  ")).collect();
             for (line, rs) in shown.iter().zip(&records) {
                 prop_assert!(line.ends_with(&format!("({})", rs.path)), "{line}");

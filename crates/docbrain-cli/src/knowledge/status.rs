@@ -20,7 +20,10 @@ use super::exit::Exit;
 use super::frame::{Frame, NOTICE, emit, esc};
 use super::gate::run_gate;
 use super::paths::Session;
-use super::show::{anchor_path, anchored_files, check_line, check_word, clean, shown, shown_anchor, shown_path, state_word};
+use super::show::{
+    anchor_path, anchored_files, check_line, check_word, clean, shown, shown_anchor, shown_path, shown_unlisted, state_word,
+    unlisted_line,
+};
 use super::trees::{Review, open_trees, review, tree_error_line};
 
 /// Said once after the summary when no reviewed base is known: no record is shown as reviewed.
@@ -259,6 +262,9 @@ fn notes(
             &format!("{folder}: {} {records} over {} in one pass", thousands(*n), thousands(RECORDS_PER_PASS)),
         );
     }
+    for u in r.folders.iter().filter_map(|f| f.unlisted.as_ref()) {
+        out += &head("not read", &unlisted_line(u));
+    }
     for f in &r.folders {
         for e in &f.ignored {
             out += &head("not a record", &esc(&shown_path(e)));
@@ -357,6 +363,7 @@ pub(crate) fn status_json(r: &StatusReport, review: &Review, tree: &dyn Tree) ->
         "folder_wide": r.records.iter().filter(|rs| rs.folder_wide).map(|rs| shown_path(&rs.path)).collect::<Vec<_>>(),
         "matches_nothing": matches_nothing(r, tree)?.into_iter().map(shown_path).collect::<Vec<_>>(),
         "over_bound": r.over_bound.iter().map(|(scope, count)| json!({"folder": shown_path(&knowledge_dir(scope)), "count": count})).collect::<Vec<_>>(),
+        "unlisted": folders().filter_map(|f| f.unlisted.as_ref()).map(shown_unlisted).collect::<Vec<_>>(),
         "ignored": folders().flat_map(|f| &f.ignored).map(|e| shown_path(e)).collect::<Vec<_>>(),
         "duplicates": folders()
             .flat_map(|f| &f.duplicates)

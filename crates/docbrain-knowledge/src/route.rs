@@ -6,7 +6,7 @@ use std::cmp::{Ordering, Reverse};
 
 use crate::bounds::RECORDS_PER_PASS;
 use crate::check::RecordState;
-use crate::folder::{RecordFile, RecordStatus, folder_scopes_above, load_folders, record_status};
+use crate::folder::{RecordFile, RecordStatus, UnlistedFolder, folder_scopes_above, load_folders, record_status};
 use crate::path::starting_with;
 use crate::record::{Kind, Parsed, Verb};
 use crate::resolve::FileCache;
@@ -20,6 +20,8 @@ pub struct ContextReport {
     pub more: usize,
     /// Of those, the `broken` or `stale` ones.
     pub more_broken_or_stale: usize,
+    /// The folders on the way up whose records folder git holds as a link or a submodule: not read (#1004).
+    pub unlisted: Vec<UnlistedFolder>,
 }
 
 /// The records from every folder on each path's way up whose `applies_to` matches one of `paths`, evaluated,
@@ -53,7 +55,13 @@ fn context_within(tree: &dyn Tree, paths: &[String], cap: usize, budget: usize) 
     routed.sort_by(|(a, x, _), (b, y, _)| order(a, x, b, y));
     let hidden = routed.split_off(cap.min(routed.len()));
     let (records, files) = routed.into_iter().map(|(_, s, r)| (s, r.clone())).unzip();
-    let report = ContextReport { records, more: hidden.len(), more_broken_or_stale: hidden.iter().filter(|(r, _, _)| !r.calm).count() };
+    let unlisted = folders.iter().filter_map(|f| f.unlisted.clone()).collect();
+    let report = ContextReport {
+        records,
+        more: hidden.len(),
+        more_broken_or_stale: hidden.iter().filter(|(r, _, _)| !r.calm).count(),
+        unlisted,
+    };
     Ok((report, files))
 }
 
@@ -176,7 +184,7 @@ mod tests {
         drop(lists);
         // No paths: nothing listed, nothing read.
         let s = seen(&t);
-        assert_eq!(context(&s, &[], CONTEXT_CAP).unwrap(), ContextReport { records: Vec::new(), more: 0, more_broken_or_stale: 0 });
+        assert_eq!(context(&s, &[], CONTEXT_CAP).unwrap(), ContextReport { records: Vec::new(), more: 0, more_broken_or_stale: 0, unlisted: Vec::new() });
         assert!(s.lists.borrow().is_empty() && s.reads.borrow().is_empty());
     }
 

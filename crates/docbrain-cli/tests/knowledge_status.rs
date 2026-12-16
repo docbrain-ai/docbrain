@@ -73,6 +73,7 @@ fn json_shape() {
         "folder_wide",
         "matches_nothing",
         "over_bound",
+        "unlisted",
         "ignored",
         "duplicates",
         "supersede_problems",
@@ -119,7 +120,7 @@ fn json_shape() {
     );
     assert_eq!(v["ignored"], json!([format!("{ROOT}notes.txt")]));
     assert_eq!(v["folder_wide"], json!([format!("{ROOT}2a3b4c5d6e7f-next.md"), format!("{ROOT}9b1c4e7f2a6d-new.md")]));
-    for empty in ["matches_nothing", "over_bound", "duplicates", "supersede_problems", "cycles"] {
+    for empty in ["matches_nothing", "over_bound", "unlisted", "duplicates", "supersede_problems", "cycles"] {
         assert_eq!(v[empty], json!([]), "{empty}");
     }
     let mut all = BTreeSet::new();
@@ -392,4 +393,58 @@ fn newer_schema_record_shows_title_and_kind() {
         "{}",
         out.stdout
     );
+}
+
+/// #1004 on every surface that lists records. A `.knowledge/records` git holds as a link and a `.knowledge` it holds
+/// as a submodule are each reported, never listed as nothing: `status` and its JSON, `context`, `--brief` and
+/// `--json` for a file under each, and `status --base` as text, JSON and SARIF for the change that made them.
+#[cfg(unix)]
+#[test]
+fn c_a_records_folder_held_as_a_link_or_a_submodule_is_reported_on_every_surface() {
+    const LINK: &str = "svc/.knowledge/records: records folder is a link";
+    const SUB: &str = "lib/.knowledge: records folder is a submodule";
+    let r = Repo::new();
+    r.write(&format!("{ROOT}2a3b4c5d6e7f-one-toolchain.md"), rec("2a3b4c5d6e7f", "fact", "One toolchain", "applies_to: ['**']\n"));
+    r.write("svc/api/main.rs", "fn main() {}\n").write("lib/x.rs", "\n");
+    let main = r.commit("base");
+    r.git(&["checkout", "-q", "-b", "change"]);
+    std::fs::create_dir_all(r.dir().join("svc/.knowledge")).unwrap();
+    std::os::unix::fs::symlink("../../.knowledge/records", r.dir().join("svc/.knowledge/records")).unwrap();
+    std::fs::create_dir_all(r.dir().join("lib/.knowledge")).unwrap();
+    r.git(&["add", "-A"]);
+    r.git(&["update-index", "--add", "--cacheinfo", &format!("160000,{main},lib/.knowledge")]);
+    r.git(&["commit", "-q", "-m", "change"]);
+    let run = |args: &[&str]| {
+        let out = r.run(args);
+        assert_eq!((out.code, out.stderr.as_str()), (0, ""), "{args:?}: {out:?}");
+        out.stdout
+    };
+    let has = |surface: &str, text: &str, line: &str| assert!(text.contains(line), "{surface} lacks {line:?}:\n{text}");
+    let json = |text: &str| -> Value { serde_json::from_str(text).unwrap() };
+    let want = json!([
+        {"folder": "lib/.knowledge", "is": "submodule"},
+        {"folder": "svc/.knowledge/records", "is": "link"},
+    ]);
+
+    let status = run(&["status"]);
+    has("status", &status, &format!("\n  not read      {SUB}\n"));
+    has("status", &status, &format!("\n  not read      {LINK}\n"));
+    assert_eq!(json(&run(&["status", "--json"]))["unlisted"], want, "status --json");
+
+    for (file, line, one) in [("svc/api/main.rs", LINK, &want[1]), ("lib/x.rs", SUB, &want[0])] {
+        let sentence = format!("{line}; its records are not read.\n");
+        has("context", &run(&["context", file]), &sentence);
+        has("context --brief", &run(&["context", "--brief", file]), &sentence);
+        assert_eq!(json(&run(&["context", "--json", file]))["unlisted"], json!([one]), "context --json {file}");
+    }
+
+    let gate = run(&["status", "--base", "main"]);
+    has("status --base", &gate, &format!("\n  knowledge  not read  {SUB}\n"));
+    has("status --base", &gate, &format!("\n  knowledge  not read  {LINK}\n"));
+    assert_eq!(json(&run(&["status", "--base", "main", "--json"]))["report"]["unlisted"], want, "status --base --json");
+    let sarif = json(&run(&["status", "--base", "main", "--sarif"]));
+    let texts: Vec<&str> = sarif["runs"][0]["results"].as_array().unwrap().iter().map(|x| x["message"]["text"].as_str().unwrap()).collect();
+    for line in [SUB, LINK] {
+        assert!(texts.contains(&format!("knowledge not read {line}").as_str()), "SARIF lacks {line:?}: {texts:?}");
+    }
 }

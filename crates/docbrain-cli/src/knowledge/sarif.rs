@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 
 use super::frame::esc;
 use super::gate::{ON_PURPOSE, change_text};
-use super::show::WITHHELD_VALUE;
+use super::show::{WITHHELD_VALUE, unlisted_line};
 
 const SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const SRCROOT: &str = "%SRCROOT%";
@@ -29,7 +29,8 @@ const RULES: [(&str, &str, &str); 8] = [
     (
         "knowledge/knowledge-change",
         "note",
-        "This change added, edited or removed a record, or a check it adds cannot be judged.",
+        "This change added, edited or removed a record, a check it adds cannot be judged, or a records folder is a \
+         link or a submodule and is not read.",
     ),
     ("knowledge/duplicate-id", "warning", "Two record files carry the same id."),
     ("knowledge/supersedes", "warning", "A record supersedes an id it cannot."),
@@ -104,6 +105,9 @@ pub(crate) fn sarif(r: &GateReport, files: &Files, version: &str) -> Value {
     for (p, i, code) in &k.new_unverifiable {
         let text = format!("knowledge not judged {} check {}: {}", esc(p), i + 1, esc(code));
         results.push(result(3, text, Place::of([p.as_str()]), "", &format!("{p}\0{}", i + 1)));
+    }
+    for u in &r.unlisted {
+        results.push(result(3, format!("knowledge not read {}", unlisted_line(u)), Place::of([u.folder.as_str()]), "", &u.folder));
     }
     // Two results with one fingerprint would be one alert to a code scanner (two withheld anchors on one record, two
     // secret shapes in one file): the n-th, from the second on, hashes `<the fingerprint>\0<n>` instead. Never the
@@ -207,7 +211,7 @@ fn uri(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use docbrain_knowledge::folder::SupersedeProblem;
+    use docbrain_knowledge::folder::{SupersedeProblem, Unlisted, UnlistedFolder};
     use docbrain_knowledge::gate::{ChangeFinding, ChangeKind, Class, Finding, KnowledgeChanges};
     use docbrain_knowledge::record::Id;
     use serde_json::json;
@@ -255,6 +259,7 @@ mod tests {
                 followed: vec![("old.yaml".into(), "new.yaml".into())],
                 new_unverifiable: vec![("n.md".into(), 1, "expression".into())],
             },
+            unlisted: vec![UnlistedFolder { folder: "u/.knowledge/records".into(), is: Unlisted::Link }],
         };
         let mut files = Files { anchored: vec![Some("a/v.yaml".into()), None, None], ..Default::default() };
         files.of_id.insert("2a3b4c5d6e7f".into(), "c1.md".into());
@@ -305,7 +310,7 @@ mod tests {
             ("knowledge/cycle", "warning"),
             ("knowledge/secret-shape", "warning"),
         ];
-        want.extend([("knowledge/knowledge-change", "note"); 5]);
+        want.extend([("knowledge/knowledge-change", "note"); 6]);
         assert_eq!(got, want);
         for x in results(&v) {
             let i = x["ruleIndex"].as_u64().unwrap() as usize;
@@ -345,6 +350,7 @@ mod tests {
                 one("x.md", &[]),
                 one("new.yaml", &[]),
                 one("n.md", &[]),
+                one("u/.knowledge/records", &[]),
             ]
         );
         let secret = &results(&v)[6]["locations"][0]["physicalLocation"]["region"];
@@ -453,6 +459,7 @@ mod tests {
         assert_eq!(fp[6], sha("knowledge/secret-shape\u{0}\u{0}k.md"));
         assert_eq!(fp[7], sha("knowledge/knowledge-change\u{0}\u{0}n.md"));
         assert_eq!(fp[11], sha("knowledge/knowledge-change\u{0}\u{0}n.md\u{0}2"), "a check not judged keeps its own");
+        assert_eq!(fp[12], sha("knowledge/knowledge-change\u{0}\u{0}u/.knowledge/records"));
         assert_eq!(fp.iter().collect::<std::collections::BTreeSet<_>>().len(), fp.len(), "{fp:?}");
     }
 
@@ -498,6 +505,7 @@ mod tests {
         assert_eq!(text(7), "knowledge added n.md");
         assert_eq!(text(10), "knowledge followed old.yaml -> new.yaml");
         assert_eq!(text(11), "knowledge not judged n.md check 2: expression");
+        assert_eq!(text(12), "knowledge not read u/.knowledge/records: records folder is a link");
         let mut withheld = r.clone();
         withheld.findings[0].title.clear();
         assert_eq!(

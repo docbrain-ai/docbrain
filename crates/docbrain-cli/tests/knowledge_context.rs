@@ -130,7 +130,7 @@ fn nothing_applies() {
         assert_eq!(ok(r, &["docs/x.md"]), "No records apply.\n");
         assert_eq!(ok(r, &["--brief", "docs/x.md"]), "", "the hook stays silent");
         let v = json_of(r, &["docs/x.md"]);
-        assert_eq!(v, json!({"format": 1, "notice": NOTICE, "records": [], "more": 0, "more_broken_or_stale": 0}));
+        assert_eq!(v, json!({"format": 1, "notice": NOTICE, "records": [], "more": 0, "more_broken_or_stale": 0, "unlisted": []}));
     }
 }
 
@@ -359,6 +359,7 @@ fn json_shape() {
         ],
         "more": 0,
         "more_broken_or_stale": 0,
+        "unlisted": [],
     });
     assert_eq!(v, want, "{v:#}");
 }
