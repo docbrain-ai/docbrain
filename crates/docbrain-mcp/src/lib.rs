@@ -288,35 +288,9 @@ pub fn repository_from_remote(remote: &str) -> Option<String> {
 /// upstream remote, `origin` and `upstream`, in that order, each once, so at most three. A remote that is missing or
 /// that [`repository_from_remote`] cannot name is left out; outside a checkout, or without git, the list is empty.
 /// The server picks the one that is a connected repository, so a fork's `origin` never hides the `upstream` DocBrain
-/// knows. One function for every client that sends a checkout (the connector here; the hook can call it too).
+/// knows. The one implementation lives in `docbrain_evidence::checkout`, which the CLI calls too.
 pub fn checkout_remotes(dir: &std::path::Path) -> Vec<String> {
-    let git = |args: &[&str]| -> Option<String> {
-        let out = std::process::Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .stdin(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .output()
-            .ok()?;
-        let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        (out.status.success() && !text.is_empty()).then_some(text)
-    };
-    // The branch's upstream remote (`branch.<name>.remote`); none on a detached head or an untracked branch, and a
-    // value git would read as an option is never passed on.
-    let branch_remote = git(&["branch", "--show-current"])
-        .and_then(|b| git(&["config", "--get", &format!("branch.{b}.remote")]))
-        .filter(|r| !r.starts_with('-'));
-    let remotes = branch_remote.iter().map(String::as_str).chain(["origin", "upstream"]);
-    let mut names: Vec<String> = Vec::new();
-    for remote in remotes {
-        if let Some(name) = git(&["remote", "get-url", remote]).as_deref().and_then(repository_from_remote)
-            && !names.contains(&name)
-        {
-            names.push(name);
-        }
-    }
-    names
+    docbrain_evidence::checkout::remotes(dir)
 }
 
 /// The protocol versions the stdio connector negotiates in `initialize`. It speaks the legacy,
@@ -1477,6 +1451,33 @@ impl<B: Backend> McpServer<B> {
             return Err(String::from("Missing or empty 'file_paths' parameter"));
         }
 
+        // #522 T8, T9: in a checkout, `context` v2 for its repository, whose `text` the server ordered and capped
+        // (N20), so it is shown unchanged. A server without v2 answers 404: v1, after N7's line. Outside a checkout
+        // (the server's own door) there is no repository to name, so v1 as before.
+        if !self.checkout.is_empty() {
+            let request = ApiRequest::post(
+                ApiPath::fixed("/api/v1/fragments/context/v2"),
+                json!({ "repositories": self.checkout, "file_paths": paths }),
+            );
+            let text = match self.json(request).await {
+                Ok(body) => body["text"]
+                    .as_str()
+                    .map(String::from)
+                    .ok_or_else(|| String::from("Invalid response: context v2 sent no text"))?,
+                Err(f) if f.status == Some(404) => {
+                    let older = docbrain_evidence::checkout::NOT_CHECKED_SERVER_OLDER;
+                    format!("{older}\n\n{}", self.context_v1(&paths).await?)
+                }
+                Err(f) => return Err(f.message),
+            };
+            return Ok(json!({ "content": [{ "type": "text", "text": text }] }));
+        }
+        let text = self.context_v1(&paths).await?;
+        Ok(json!({ "content": [{ "type": "text", "text": text }] }))
+    }
+
+    /// `context` v1's blocks, in the server's order, then the paths it checked; or that nothing is captured for them.
+    async fn context_v1(&self, paths: &[String]) -> Result<String, String> {
         let request = ApiRequest::post(ApiPath::fixed("/api/v1/fragments/context"), json!({ "file_paths": paths }));
         let body = self.json(request).await.map_err(|f| f.message)?;
 
@@ -1500,13 +1501,11 @@ impl<B: Backend> McpServer<B> {
             })
             .unwrap_or_default();
 
-        let text = if lines.is_empty() {
+        Ok(if lines.is_empty() {
             format!("No captured knowledge for: {checked}")
         } else {
             format!("{}\n\nChecked: {checked}", lines.join("\n\n"))
-        };
-
-        Ok(json!({ "content": [{ "type": "text", "text": text }] }))
+        })
     }
 
     /// `docbrain_commit_capture` — capture intent and reasoning at commit time.

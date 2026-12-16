@@ -934,6 +934,22 @@ fn shell_env() -> &'static ShellIdentityEnv {
     SHELL_ENV.get_or_init(ShellIdentityEnv::default)
 }
 
+/// The server and key `docbrain context` asks for the team's decisions: the pair every online command resolves, from
+/// the shell's variables, never the `--docbrain-env` file. A failure is its first line, which names no value.
+fn context_target(
+    profile: Option<&str>,
+    api_key: Option<&str>,
+    shell: &ShellIdentityEnv,
+) -> std::result::Result<knowledge::Target, String> {
+    select_profile(profile, shell.profile.clone())
+        .and_then(|p| {
+            let cfg = read_config_strict()?;
+            resolve_target(p.as_ref(), api_key, &cfg, shell.server_url.clone(), shell.api_key.clone())
+        })
+        .map(|t| knowledge::Target { url: t.server_url.clone(), key: t.api_key.clone() })
+        .map_err(|e| e.to_string().lines().next().unwrap_or_default().to_owned())
+}
+
 /// Pure: the environment is passed in, so every row of the precedence table is testable.
 fn resolve_target(
     profile: Option<&ProfileName>,
@@ -3542,10 +3558,14 @@ fn main() -> Result<()> {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
     let cli = parse_cli(argv.clone()).unwrap_or_else(|e| exit_without_values(e, &argv));
 
-    // The `.knowledge/` commands are offline: they run before any file, sign-in or server is read.
+    // The `.knowledge/` commands are offline: they run before any file, sign-in or server is read. `context` reads
+    // the sign-in only in a checkout that names a repository, to ask for the team's decisions (#522).
     let command = match cli.command {
         Commands::Record(args) => std::process::exit(knowledge::run_record(args).code()),
-        Commands::Context(args) => std::process::exit(knowledge::run_context(args).code()),
+        Commands::Context(args) => {
+            let target = || context_target(cli.profile.as_deref(), cli.api_key.as_deref(), shell);
+            std::process::exit(knowledge::run_context(args, &target).code())
+        }
         Commands::Status(args) => std::process::exit(knowledge::run_status(args).code()),
         other => other,
     };
