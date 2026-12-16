@@ -524,6 +524,7 @@ dependencies = [
  "anyhow",
  "axum",
  "base64",
+ "docbrain-evidence",
  "dotenvy",
  "hex",
  "native-tls",

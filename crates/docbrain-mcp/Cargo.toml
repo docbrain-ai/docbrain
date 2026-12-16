@@ -25,6 +25,8 @@ hex = "0.4"
 base64 = "0.22"
 # One query encoding for both doors (#601): ApiRequest::path_and_query.
 serde_urlencoded = "0.7"
+# The one repository parser: a capture names its checkout by the canonical name the server ties paths to (#522).
+docbrain-evidence = { path = "../docbrain-evidence", version = "1.5" }
 
 [dev-dependencies]
 axum = "0.8"

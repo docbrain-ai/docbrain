@@ -271,6 +271,52 @@ pub struct JsonRpcError {
 /// call are the only authority on what a caller may do: no tool refuses on a role of its own.
 pub struct McpServer<B: Backend = HttpBackend> {
     backend: B,
+    /// The connector's checkout, as its cleaned remotes in T9's order (see [`checkout_remotes`]): sent with each
+    /// capture, and the server ties its path premises to the one that is a connected repository (#522 slice 1a,
+    /// N10). Empty when the connector runs outside a checkout, or inside the server.
+    checkout: Vec<String>,
+}
+
+/// A checkout's `origin` remote as the canonical repository name the server ties a capture's paths to, cleaned by
+/// the one repository parser (`docbrain_evidence::repo`): credentials, a query, `.git` and case never leave this
+/// process. `None` for a remote it cannot name (a local path, an ssh alias, an unknown host).
+pub fn repository_from_remote(remote: &str) -> Option<String> {
+    docbrain_evidence::repo::name(remote, &[], docbrain_evidence::repo::Form::Remote).ok().map(|n| n.to_string())
+}
+
+/// The checkout at `dir` as T9 sends it (#522 design T9, R522-13): the cleaned remotes of the current branch's
+/// upstream remote, `origin` and `upstream`, in that order, each once, so at most three. A remote that is missing or
+/// that [`repository_from_remote`] cannot name is left out; outside a checkout, or without git, the list is empty.
+/// The server picks the one that is a connected repository, so a fork's `origin` never hides the `upstream` DocBrain
+/// knows. One function for every client that sends a checkout (the connector here; the hook can call it too).
+pub fn checkout_remotes(dir: &std::path::Path) -> Vec<String> {
+    let git = |args: &[&str]| -> Option<String> {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        (out.status.success() && !text.is_empty()).then_some(text)
+    };
+    // The branch's upstream remote (`branch.<name>.remote`); none on a detached head or an untracked branch, and a
+    // value git would read as an option is never passed on.
+    let branch_remote = git(&["branch", "--show-current"])
+        .and_then(|b| git(&["config", "--get", &format!("branch.{b}.remote")]))
+        .filter(|r| !r.starts_with('-'));
+    let remotes = branch_remote.iter().map(String::as_str).chain(["origin", "upstream"]);
+    let mut names: Vec<String> = Vec::new();
+    for remote in remotes {
+        if let Some(name) = git(&["remote", "get-url", remote]).as_deref().and_then(repository_from_remote)
+            && !names.contains(&name)
+        {
+            names.push(name);
+        }
+    }
+    names
 }
 
 /// The protocol versions the stdio connector negotiates in `initialize`. It speaks the legacy,
@@ -433,7 +479,8 @@ impl McpServer<HttpBackend> {
         let server_url = std::env::var("DOCBRAIN_SERVER_URL")
             .unwrap_or_else(|_| "http://localhost:3000".to_string());
         let api_key = std::env::var("DOCBRAIN_API_KEY").ok();
-        Self::from_parts(server_url, api_key)
+        let checkout = std::env::current_dir().map(|dir| checkout_remotes(&dir)).unwrap_or_default();
+        Self::from_parts(server_url, api_key).with_checkout(checkout)
     }
 
     /// Test-friendly constructor that avoids touching process env vars.
@@ -489,7 +536,13 @@ impl McpServer<HttpBackend> {
 
 impl<B: Backend> McpServer<B> {
     pub fn with_backend(backend: B) -> Self {
-        Self { backend }
+        Self { backend, checkout: Vec::new() }
+    }
+
+    /// The checkout this connector captures from, as its cleaned remotes in T9's order (see [`checkout_remotes`]).
+    pub fn with_checkout(mut self, checkout: Vec<String>) -> Self {
+        self.checkout = checkout;
+        self
     }
 
     /// The tools, as `tools/list` answers them (deterministic order).
@@ -1622,7 +1675,14 @@ impl<B: Backend> McpServer<B> {
     /// A 500 is never relabeled a duplicate: only the server's `kind` says what a
     /// refusal is.
     async fn create_fragment(&self, body: &Value) -> Result<Result<Value, String>, String> {
-        let request = ApiRequest::post(ApiPath::fixed("/api/v1/fragments"), body.clone());
+        let mut body = body.clone();
+        if !self.checkout.is_empty()
+            && let Some(fields) = body.as_object_mut()
+        {
+            let sent = self.checkout.iter().cloned().map(Value::String).collect();
+            fields.entry("repositories").or_insert_with(|| Value::Array(sent));
+        }
+        let request = ApiRequest::post(ApiPath::fixed("/api/v1/fragments"), body);
         Ok(self.api_request(request).await?.map_err(|f| describe_failure(&f)))
     }
 
@@ -1763,7 +1823,18 @@ fn gap_cluster_id(args: &Value) -> Result<Option<String>, String> {
 fn capture_report(result: &Value) -> String {
     let id = result["id"].as_str().unwrap_or("unknown");
     let status = result["status"].as_str().unwrap_or("unknown");
-    format!("Fragment ID: {id} | Status: {status}{}", warning_lines(result))
+    format!("Fragment ID: {id} | Status: {status}{}{}", repository_line(result), warning_lines(result))
+}
+
+/// #1095 (H6): `\nRepository: <name> (public)` only when the server marked the connected repository public (from the
+/// forge's recorded visibility), `(not public)` for any other answer; nothing when the server named no repository, or
+/// a name that is empty or holds a control character (it would forge a line of the agent's report).
+fn repository_line(result: &Value) -> String {
+    let Some(name) = result["repository"]["name"].as_str().filter(|n| !n.is_empty() && !n.chars().any(char::is_control)) else {
+        return String::new();
+    };
+    let public = if result["repository"]["public"].as_bool() == Some(true) { "public" } else { "not public" };
+    format!("\nRepository: {name} ({public})")
 }
 
 /// One `\nWarning: ` line per server warning, in the server's words (a create's and an edit's).

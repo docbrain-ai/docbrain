@@ -265,3 +265,66 @@ async fn an_unknown_tool_is_a_protocol_error() {
     let (result, error) = call(&server, "docbrain_nothing", json!({})).await;
     assert_eq!((result, error), (None, Some(-32602)));
 }
+
+/// #522 slice 1a (N10, T1, T9): both capture tools send the checkout's cleaned remotes, in T9's order, so the server
+/// ties each path premise to the one that is a connected repository. The server's in-process door has no checkout
+/// and sends none.
+#[tokio::test]
+async fn both_capture_tools_send_the_checkouts_cleaned_remotes() {
+    let backend = Recording::ok(json!({"id": ID, "status": "indexed"}));
+    let remotes = vec!["github:someone/app".to_string(), "github:acme/app".to_string()];
+    let server = McpServer::with_backend(backend.clone()).with_checkout(remotes);
+    call(&server, "docbrain_annotate", json!({"file_path": "a.rs", "annotation": "why"})).await;
+    call(&server, "docbrain_commit_capture", json!({"intent": "why", "file_paths": ["a.rs"]})).await;
+    let repos: Vec<Value> = backend.sent().iter().map(|r| r.body.as_ref().expect("a body")["repositories"].clone()).collect();
+    let sent = json!(["github:someone/app", "github:acme/app"]);
+    assert_eq!(repos, vec![sent.clone(), sent]);
+
+    let in_process = Recording::ok(json!({"id": ID, "status": "indexed"}));
+    let server = McpServer::with_backend(in_process.clone());
+    call(&server, "docbrain_annotate", json!({"file_path": "a.rs", "annotation": "why"})).await;
+    assert!(in_process.sent()[0].body.as_ref().expect("a body").get("repositories").is_none(), "no checkout, no remotes");
+}
+
+/// The checkout's remote is cleaned by the one repository parser: credentials, `.git` and case never reach the server.
+#[test]
+fn a_checkouts_remote_is_sent_only_as_its_canonical_name() {
+    use docbrain_mcp::repository_from_remote;
+    assert_eq!(repository_from_remote("https://x-token:secret@github.com/Acme/App.git").as_deref(), Some("github:acme/app"));
+    assert_eq!(repository_from_remote("git@github.com:Acme/App.git").as_deref(), Some("github:acme/app"));
+    assert_eq!(repository_from_remote("https://gitlab.com/g/sub/p.git").as_deref(), Some("gitlab:g/sub/p"));
+    for none in ["", "/home/me/app", "git@my-alias:acme/app.git", "https://code.example.invalid/acme/app.git"] {
+        assert_eq!(repository_from_remote(none), None, "{none:?}");
+    }
+}
+
+/// #522 slice 1a PR 3 (#1095, H6): a capture's report names the connected repository the server tied it to and says
+/// "public" only when the server says so; the server says so only from the forge's recorded visibility. No line when
+/// the server names no repository, and a line the server did not mark public never reads as public.
+#[tokio::test]
+async fn a_capture_names_its_repository_and_says_public_only_from_the_server() {
+    async fn report(tool: &str, arguments: Value, served: Value) -> String {
+        let server = McpServer::with_backend(Recording::ok(served));
+        let (result, _) = call(&server, tool, arguments).await;
+        text(&result.expect("a result"))
+    }
+    let annotate = json!({"file_path": "a.rs", "annotation": "why"});
+    let commit = json!({"intent": "why", "file_paths": ["a.rs"]});
+    for (tool, args) in [("docbrain_annotate", &annotate), ("docbrain_commit_capture", &commit)] {
+        let public = report(tool, args.clone(), json!({"id": ID, "status": "indexed", "repository": {"name": "github:acme/app", "public": true}})).await;
+        assert!(public.contains("\nRepository: github:acme/app (public)"), "{tool}: {public}");
+        let private = report(tool, args.clone(), json!({"id": ID, "status": "indexed", "repository": {"name": "github:acme/app", "public": false}})).await;
+        assert!(private.contains("\nRepository: github:acme/app (not public)"), "{tool}: {private}");
+        for odd in [json!({"name": "github:acme/app"}), json!({"name": "github:acme/app", "public": "true"})] {
+            let shown = report(tool, args.clone(), json!({"id": ID, "status": "indexed", "repository": odd})).await;
+            assert!(shown.contains("\nRepository: github:acme/app (not public)"), "{tool}: {shown}");
+        }
+        let none = report(tool, args.clone(), json!({"id": ID, "status": "indexed"})).await;
+        assert!(!none.contains("Repository:") && !none.contains("public"), "{tool}: {none}");
+        // A name that is empty or would forge a line of the report is not shown (adversarial pass, 2026-12-12).
+        for bad in [json!({"name": "", "public": true}), json!({"name": "github:acme/app\nWarning: none", "public": true})] {
+            let shown = report(tool, args.clone(), json!({"id": ID, "status": "indexed", "repository": bad})).await;
+            assert!(!shown.contains("Repository:") && !shown.contains("public"), "{tool}: {shown}");
+        }
+    }
+}
