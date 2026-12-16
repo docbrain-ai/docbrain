@@ -541,6 +541,7 @@ docbrain ci analyze --pr-number 42 --repo myorg/platform \
   --pr-title "Move session store to Redis" \
   --changed-files "src/session.rs,helm/values.yaml" \
   --diff-stat "$(git diff --stat HEAD~1)"
+docbrain ci analyze --pr-number 42 --repo myorg/platform --pr-title "Move session store to Redis" --space PLATFORM
 ```
 
 **Options:**
@@ -550,6 +551,7 @@ docbrain ci analyze --pr-number 42 --repo myorg/platform \
 - `--changed-files <FILES>` — Comma-separated list of changed files
 - `--labels <LABELS>` — Comma-separated PR labels
 - `--author <AUTHOR>` — PR author (email or username)
+- `--space <KEY>` — Space to write the fragments into. Required when your API key is limited to some spaces: without one of them, the server refuses the call (403). Omit it for the general space.
 
 Running it again for a PR that was already analyzed creates no new fragments.
 
@@ -562,12 +564,14 @@ Capture a deployment's context as a knowledge fragment.
 ```bash
 docbrain ci deploy-capture --service payment-gateway --version 2.4.1 --environment production \
   --changelog "$(git log --oneline v2.4.0..v2.4.1)"
+docbrain ci deploy-capture --service payment-gateway --version 2.4.1 --environment production --space PLATFORM
 ```
 
 **Options:**
 - `--service <NAME>`, `--version <VERSION>`, `--environment <ENV>` — Required
 - `--changelog <TEXT>` — Changelog, e.g. from `git log --oneline v2.4.0..v2.4.1`
 - `--config-diff <TEXT>` — Config diff, e.g. from `diff prev.yaml current.yaml`
+- `--space <KEY>` — Space to write the fragment into. Required when your API key is limited to some spaces: without one of them, the server refuses the call (403). Omit it for the general space.
 
 ---
 
