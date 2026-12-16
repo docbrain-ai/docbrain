@@ -11,13 +11,19 @@ use docbrain_knowledge::{Fail, Shown};
 
 use super::frame::esc;
 
-/// A records folder git holds as a link or a submodule, as every surface says it (#1004).
+/// A records folder git holds as a link or a submodule, as every surface says it (#1004), the folder as every path
+/// is shown (`shown_path`, #758).
 pub(crate) fn unlisted_line(u: &UnlistedFolder) -> String {
     let is = match u.is {
         Unlisted::Link => "a link",
         Unlisted::Submodule => "a submodule",
     };
-    format!("{}: records folder is {is}", esc(&u.folder))
+    format!("{}: records folder is {is}", esc(&shown_path(&u.folder)))
+}
+
+/// A records folder not read as `--json` gives it: its folder as shown (`shown_path`, #758).
+pub(crate) fn shown_unlisted(u: &UnlistedFolder) -> UnlistedFolder {
+    UnlistedFolder { folder: shown_path(&u.folder).into_owned(), is: u.is }
 }
 
 /// A check's anchor in one string, as a command prints it (`shown_anchor`): a `path`'s root glob; a `config_key`'s

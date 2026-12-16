@@ -1144,6 +1144,9 @@ fn c40_a_renamed_record_with_a_secret_withholds_the_new_value_it_gives() {
 /// in a records folder that is not a record, and the file an anchored file was renamed to. No output prints any part
 /// of the name; each line keeps the directory; no SARIF result is located at a withheld path; and each kind of line
 /// is there, so this test covers it. A new output, or a new line naming a path, belongs in this list.
+/// #1004's folders not read are in it: a records folder held as a link and a `.knowledge` held as a submodule, each
+/// under a folder whose name holds the shape (withheld whole), the link pointing at the records named with it; and a
+/// link and a submodule inside a records folder, each named with it (not records; the link points at a name with it).
 #[test]
 fn c44_no_output_prints_a_secret_shaped_path() {
     const RECORDS: &str = "charts/.knowledge/records";
@@ -1171,7 +1174,21 @@ fn c44_no_output_prints_a_secret_shaped_path() {
     r.write(&x, rec("8b9c1d2e3f4a", "X", "supersedes: '9c1d2e3f4a5b'\n", "Why.\n")).write(&y, rec("9c1d2e3f4a5b", "Y", "supersedes: '8b9c1d2e3f4a'\n", "Why.\n"));
     r.write(&format!("{RECORDS}/{SECRET}.txt"), "not a record\n");
     r.git(&["mv", "charts/keys/current.yaml", &format!("charts/keys/{SECRET}.yaml")]);
-    r.commit("change");
+    // #1004: a records folder held as a link and a `.knowledge` held as a submodule, under secret-named folders.
+    let (linked, held) = (format!("keys-{SECRET}"), format!("vault-{SECRET}"));
+    r.write(&format!("{linked}/x.yaml"), "x: 1\n").write(&format!("{held}/x.yaml"), "x: 1\n");
+    std::fs::create_dir_all(r.dir().join(format!("{linked}/.knowledge"))).unwrap();
+    std::os::unix::fs::symlink(format!("../../{RECORDS}"), r.dir().join(format!("{linked}/.knowledge/records"))).unwrap();
+    std::os::unix::fs::symlink(format!("{SECRET}.txt"), r.dir().join(format!("{RECORDS}/{SECRET}-link"))).unwrap();
+    let modules = [format!("{held}/.knowledge"), format!("{RECORDS}/{SECRET}-module")];
+    for m in &modules {
+        std::fs::create_dir_all(r.dir().join(m)).unwrap();
+    }
+    r.git(&["add", "-A"]);
+    for m in &modules {
+        r.git(&["update-index", "--add", "--cacheinfo", &format!("160000,{main},{m}")]);
+    }
+    r.git(&["commit", "-q", "-m", "change"]);
 
     // Any 8 of the shape's 16 random characters is a leak.
     let leaks = |out: &str| out.contains(&SECRET[4..12]) || out.contains(&SECRET[12..]);
@@ -1182,12 +1199,16 @@ fn c44_no_output_prints_a_secret_shaped_path() {
         ("status --base --json".to_owned(), g.json.to_string()),
         ("status --base --sarif".to_owned(), g.sarif.to_string()),
     ];
-    let runs: [&[&str]; 5] = [
+    let (in_linked, in_held) = (format!("{linked}/x.yaml"), format!("{held}/x.yaml"));
+    let runs: [&[&str]; 8] = [
         &["status"],
         &["status", "--json"],
         &["context", VALUES],
         &["context", "--brief", VALUES],
         &["context", "--json", VALUES],
+        &["context", &in_linked, &in_held],
+        &["context", "--brief", &in_linked, &in_held],
+        &["context", "--json", &in_linked, &in_held],
     ];
     for args in runs {
         let out = r.run(args);
@@ -1253,4 +1274,27 @@ fn c44_no_output_prints_a_secret_shaped_path() {
     lines("context --brief charts/api/values.yaml", &[format!("  ({w}, not reviewed)\n")]);
     let context: Value = serde_json::from_str(out("context --json charts/api/values.yaml")).unwrap();
     assert!(context["records"].as_array().unwrap().iter().any(|x| x["record_path"] == json!(w)), "{context:#}");
+
+    // #1004: each folder not read is named withheld whole (its shape sits in a directory), on every surface.
+    let not_read = ["link", "submodule"].map(|is| (format!("(withheld: secret-shape): records folder is a {is}"), is));
+    let unlisted = |v: &Value| {
+        for (_, is) in &not_read {
+            let want = json!({"folder": "(withheld: secret-shape)", "is": is});
+            assert!(v["unlisted"].as_array().unwrap().contains(&want), "no {want} in {v:#}");
+        }
+    };
+    let both = format!("{linked}/x.yaml {held}/x.yaml");
+    for (line, _) in &not_read {
+        lines("status", &[format!("\n  not read      {line}\n")]);
+        lines("status --base", &[format!("\n  knowledge  not read  {line}\n")]);
+        lines(format!("context {both}").as_str(), &[format!("\n{line}; its records are not read.\n")]);
+        lines(format!("context --brief {both}").as_str(), &[format!("{line}; its records are not read.\n")]);
+        assert!(sarif.contains(&format!("knowledge not read {line}")), "{sarif}");
+    }
+    unlisted(&status);
+    unlisted(report);
+    unlisted(&serde_json::from_str(out(format!("context --json {both}").as_str())).unwrap());
+    // The link and the submodule inside the records folder are entries that are not records, beside the text file.
+    assert_eq!(out("status").lines().filter(|l| *l == format!("  not a record  {w}")).count(), 3, "{}", out("status"));
+    assert_eq!(status["ignored"].as_array().unwrap().iter().filter(|e| **e == json!(w)).count(), 3, "{status:#}");
 }
