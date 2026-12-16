@@ -2,7 +2,8 @@
 //! `docbrain-knowledge`: the open evaluator of `.knowledge/` records.
 //!
 //! It parses records, computes every check's and record's state from a tree, routes records to paths,
-//! judges a change with the two rules, and screens for well-known secret shapes. The meaning is
+//! judges a change with the two rules, and screens for well-known secret shapes. It also holds the compare of a
+//! `code` premise ([`code_premise`]), which the hook, the pull-request check and the server all call. The meaning is
 //! published in `SEMANTICS.md` beside this crate; code that disagrees with it is the bug. Every later
 //! surface (the CLI, the hook, MCP, the server's sync) calls this crate, and nothing else, for meaning.
 //!
@@ -23,6 +24,7 @@ mod test_common;
 pub mod bounds;
 pub mod charset;
 pub mod check;
+pub mod code_premise;
 pub mod folder;
 pub mod format;
 pub mod gate;
