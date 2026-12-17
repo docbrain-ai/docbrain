@@ -313,7 +313,7 @@ server:
   #   GITLAB_TLS_VERIFY: "true"   # Set false to skip TLS certificate checks for a self-hosted GitLab with a self-signed certificate.
   #
   # ── GitLab MR Capture Webhook ──
-  #   GITLAB_CAPTURE_WEBHOOK_SECRET: ""   # HMAC secret shared with GitLab for webhook signature verification
+  #   GITLAB_CAPTURE_WEBHOOK_SECRET: ""   # Secret token shared with GitLab, which sends it with each webhook call.
   #   GITLAB_CAPTURE_TOKEN: ""   # GitLab personal access token with api scope, used to fetch MR notes and post reply comments
   #
   # ── Linear (INGEST_SOURCES=linear) ──
@@ -561,7 +561,7 @@ server:
   #
   # ── Slack Integration ──
   #   SLACK_BOT_TOKEN: ""   # Slack bot token starting with xoxb-
-  #   SLACK_SIGNING_SECRET: ""   # Slack app signing secret for webhook verification
+  #   SLACK_SIGNING_SECRET: ""   # Slack app signing secret, which signs each request Slack sends.
   #   NOTIFICATION_INTERVAL_HOURS: "24"   # How often health alerts are posted to the alert channel (requires Slack)
   #   NOTIFICATION_SPACE_FILTER: ""   # No longer read: it scoped the author DMs about documents, which were retired.
   #   SLACK_GAP_NOTIFICATION_CHANNEL: ""   # Slack channel that receives a message when a gap analysis finds new critical gaps.
