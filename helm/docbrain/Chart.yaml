@@ -2,8 +2,8 @@ apiVersion: v2
 name: docbrain
 description: DocBrain — knowledge that compounds
 type: application
-version: 1.6.9
-appVersion: "1.6.9"
+version: 1.6.10
+appVersion: "1.6.10"
 keywords:
   - documentation
   - ai
