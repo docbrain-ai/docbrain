@@ -368,6 +368,8 @@ Restart the server. You should see:
 
 If you see `CONFLUENCE_WEBHOOK_SECRET set but missing CONFLUENCE_BASE_URL/API_TOKEN — webhook sync disabled`, check that both `CONFLUENCE_BASE_URL` and `CONFLUENCE_API_TOKEN` are set.
 
+If you see `CONFLUENCE_WEBHOOK_SECRET is set but blank`, set a secret. A blank value counts as not set, so the webhook stays off.
+
 ### Step 3: Configure the Webhook in Confluence
 
 #### Confluence Cloud

@@ -110,6 +110,8 @@ If you see a `401 Unauthorized` log entry instead, the shared secret does not ma
 
 If you see `CONFLUENCE_WEBHOOK_SECRET set but missing CONFLUENCE_BASE_URL/API_TOKEN`, the Confluence credentials are not configured alongside the secret.
 
+If you see `CONFLUENCE_WEBHOOK_SECRET is set but blank`, set a secret. A blank value counts as not set, so the webhook returns `404 Not Found` until it has one.
+
 ## Using webhooks alongside scheduled ingest
 
 Webhooks and scheduled ingest complement each other:

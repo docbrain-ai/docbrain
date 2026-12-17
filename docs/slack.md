@@ -140,6 +140,8 @@ Restart DocBrain. On startup you should see:
 
 If `SLACK_SIGNING_SECRET` is not set, the Slack routes will not be registered and you'll see no Slack-related startup message.
 
+If it's set but blank, the Slack routes aren't registered either. DocBrain still logs `Slack integration enabled`, because it can send its own messages, and it also logs a warning that says `SLACK_SIGNING_SECRET is set but blank`.
+
 ## Step 7: Verify
 
 In any Slack channel, type:
@@ -271,7 +273,7 @@ The buttons are replaced with an acknowledgement after you click, so each person
 
 **"Dispatch failed" or command not working**
 - Verify your Request URL is reachable from the internet: `curl -I https://<your-domain>/slack/commands`
-- Check that `SLACK_SIGNING_SECRET` is set — without it, the routes aren't mounted
+- Check that `SLACK_SIGNING_SECRET` is set and isn't blank. Without a value, the routes aren't mounted.
 
 **"Slack bot token not configured"**
 - Set `SLACK_BOT_TOKEN` in your environment. The signing secret enables the routes, but the bot token is needed to post messages and send DMs.

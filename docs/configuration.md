@@ -417,7 +417,7 @@ source selection and the resource lists moved to YAML.
 | `CONFLUENCE_PAGE_LIMIT` | `0` | Max pages to ingest per space; `0` (the default) means no limit, so the knob does nothing until set |
 | `CONFLUENCE_TLS_VERIFY` | `true` | Set to `false` if using self-signed or internal CA certificates |
 | `CONFLUENCE_LICENSED_GROUPS` | — | Comma-separated names of extra Confluence groups whose members hold a licence. `confluence-users` and `confluence-users-<site>` are always counted; add a group here when licences come through a custom one, or those people are denied. |
-| `CONFLUENCE_WEBHOOK_SECRET` | — | Shared secret that signs Confluence webhook calls to `/confluence/events`. Setting it turns the Confluence webhook on; it also needs `CONFLUENCE_BASE_URL` and `CONFLUENCE_API_TOKEN`, or the server logs a warning and leaves it off. |
+| `CONFLUENCE_WEBHOOK_SECRET` | — | Shared secret that signs Confluence webhook calls to `/confluence/events`. Setting it turns the Confluence webhook on; it also needs `CONFLUENCE_BASE_URL` and `CONFLUENCE_API_TOKEN`, or the server logs a warning and leaves it off. A blank value counts as not set. |
 
 **Ingestion modes:**
 
@@ -469,7 +469,7 @@ The GitHub capture feature lets engineers trigger ingestion by commenting `@docb
 |---|---|---|
 | `GITHUB_CAPTURE_ALLOWED_REPOS` | — | Comma-separated `owner/repo` pairs that are allowed to trigger capture. Empty = all repos. e.g. `myorg/backend,myorg/frontend` |
 | `GITHUB_CAPTURE_ALLOWED_USERS` | — | Comma-separated GitHub usernames allowed to trigger capture. Empty = all users. e.g. `alice,bob` |
-| `GITHUB_WEBHOOK_SECRET` | — | Secret that signs GitHub webhook calls for `@docbrain capture`. Capture stays off unless this and a bot token (`GITHUB_BOT_TOKEN`, or `GITHUB_PR_TOKEN` as a fallback) are both set. |
+| `GITHUB_WEBHOOK_SECRET` | — | Secret that signs GitHub webhook calls for `@docbrain capture`. Capture stays off unless this and a bot token (`GITHUB_BOT_TOKEN`, or `GITHUB_PR_TOKEN` as a fallback) are both set. A blank value counts as not set. |
 | `GITHUB_BOT_TOKEN` | — | GitHub token the capture feature uses to read threads and post replies. Also the second choice, after `GITHUB_TOKEN`, when DocBrain pulls a `.docbrain/style.md` policy file. |
 
 A 500KB content size guard is applied to all capture requests. If a PR or issue thread exceeds this limit, DocBrain posts a reply explaining that the thread was too large to capture.
@@ -539,7 +539,7 @@ The GitLab capture feature lets engineers trigger ingestion by commenting `@docb
 
 | Variable | Default | Description |
 |---|---|---|
-| `GITLAB_CAPTURE_WEBHOOK_SECRET` | — | HMAC secret shared with GitLab for webhook signature verification |
+| `GITLAB_CAPTURE_WEBHOOK_SECRET` | — | Secret token shared with GitLab, which sends it with each webhook call. While it's missing or blank, the webhook refuses every call. |
 | `GITLAB_CAPTURE_TOKEN` | — | GitLab personal access token with `api` scope, used to fetch MR notes and post reply comments |
 | `GITLAB_CAPTURE_BASE_URL` | `https://gitlab.com` | GitLab instance base URL (override for self-hosted) |
 | `GITLAB_CAPTURE_ALLOWED_USERS` | — | Comma-separated GitLab usernames allowed to trigger capture. Empty = all users. |
@@ -699,7 +699,7 @@ Ingests channel message threads, 1:1/group chats, channel files (SharePoint), an
 | `MS_TEAMS_INCLUDE_FILES` | `true` | Include files shared in channels (from SharePoint) |
 | `MS_TEAMS_INCLUDE_TRANSCRIPTS` | `true` | Include meeting transcripts (requires application access policy) |
 | `MS_TEAMS_MIN_REPLIES` | `2` | Minimum replies for a channel message thread to be indexed |
-| `MS_TEAMS_WEBHOOK_CLIENT_STATE` | — | The `clientState` value set on the Graph change-notification subscription. Live ingestion from Teams webhooks needs it together with the tenant, client and secret above, and a notification whose value differs is dropped. |
+| `MS_TEAMS_WEBHOOK_CLIENT_STATE` | — | The `clientState` value set on the Graph change-notification subscription. Live ingestion from Teams webhooks needs it together with the tenant, client and secret above, and a notification whose value differs is dropped. A blank value counts as not set. |
 
 **`config/local.yaml` example:**
 ```yaml
@@ -1429,7 +1429,7 @@ architecture decisions, how-to answers, anything marked with a target reaction.
 | Variable | Default | Description |
 |---|---|---|
 | `SLACK_BOT_TOKEN` | — | Slack bot token starting with `xoxb-` |
-| `SLACK_SIGNING_SECRET` | — | Slack app signing secret for webhook verification |
+| `SLACK_SIGNING_SECRET` | — | Slack app signing secret, which signs each request Slack sends. While it's blank, DocBrain takes no requests from Slack but still sends its own messages. |
 | `NOTIFICATION_INTERVAL_HOURS` | `24` | How often health alerts are posted to the alert channel (requires Slack) |
 | `NOTIFICATION_SPACE_FILTER` | — | No longer read: it scoped the author DMs about documents, which were retired. Setting it logs a warning |
 | `SLACK_GAP_NOTIFICATION_CHANNEL` | — | Slack channel that receives a message when a gap analysis finds new critical gaps. Unset sends none. Needs `SLACK_BOT_TOKEN`. |

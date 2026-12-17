@@ -94,7 +94,7 @@ DocBrain reads the env vars at startup:
 INFO GitLab capture webhook enabled — listening on POST /api/v1/gitlab/events
 ```
 
-If you see `NOT_FOUND` on the webhook, `GITLAB_CAPTURE_WEBHOOK_SECRET` or `GITLAB_CAPTURE_TOKEN` is not set.
+If the webhook returns `404 Not Found`, neither `GITLAB_CAPTURE_WEBHOOK_SECRET` nor `GITLAB_CAPTURE_TOKEN` is set. If it returns `401 Unauthorized`, the secret is missing, blank, or different from the secret token in GitLab.
 
 ---
 
