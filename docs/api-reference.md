@@ -833,6 +833,8 @@ GET /api/v1/autopilot/drafts?status=pending_review&limit=20
 ]
 ```
 
+`source_queries` holds the questions the draft was written from. Admins get them; every other role gets an empty list. The same holds for Get a Draft, a draft's revisions and the weekly digest.
+
 ---
 
 ### Get a Draft
@@ -1155,7 +1157,7 @@ POST /api/v1/admin/keys
 - `analyst` — everything editor can + withdraw any capture, and the other endpoints marked **Requires analyst role**; editors cannot use these
 - `admin` — full access including user management, RBAC config, and ingest triggers
 
-`allowed_spaces`: hard-filters all queries and ingestion to the listed spaces. Empty array = no restriction.
+`allowed_spaces`: hard-filters all queries and ingestion to the listed spaces. Leave it out for a key with no space limit. An empty array is a limit too: the key reaches no space.
 
 ---
 
@@ -1716,7 +1718,7 @@ Route to domain experts via the entity-to-team-to-person chain.
 
 ### GET /api/v1/analytics/velocity
 
-Org-wide documentation analytics metrics over a configurable time window.
+Org-wide documentation analytics metrics over a configurable time window. A key limited to some spaces gets `403`, because the figures cover every space.
 
 **Query params:** `days` (default 30)
 
@@ -2310,7 +2312,7 @@ SLA policies define maximum acceptable times for gap acknowledgment, gap resolut
 
 ### GET /api/v1/governance/slas
 
-List all SLA policies. **Requires viewer role.**
+List all SLA policies. **Requires viewer role.** A key limited to some spaces gets the default policy and its own spaces' policies.
 
 **Response:**
 ```json
@@ -2766,7 +2768,7 @@ Configurable linting rules for documentation consistency. Rules are scoped globa
 GET /api/v1/style-rules
 ```
 
-**Requires viewer role.**
+**Requires viewer role.** A key limited to some spaces gets the global rules and its own spaces' rules. A `space` outside its own spaces gets `403`.
 
 **Query Parameters:**
 
@@ -2918,7 +2920,7 @@ GET /api/v1/style-rules/export
 POST /api/v1/quality/lint
 ```
 
-**Requires analyst role.** Runs all active rules against the provided content.
+**Requires analyst role.** Runs all active rules against the provided content. A key limited to some spaces gets `403` for a `space` outside its own spaces.
 
 **Request Body:**
 ```json
@@ -3198,6 +3200,8 @@ External connectors are stateless HTTP servers that implement a simple REST cont
 GET /api/v1/connectors
 ```
 
+A key limited to some spaces gets only the connectors of its own spaces.
+
 **Response:**
 ```json
 [
@@ -3324,7 +3328,7 @@ Triggers an immediate sync for the connector, bypassing the cron schedule and ci
 GET /api/v1/connectors/:id/status
 ```
 
-Returns sync health information for a connector. Requires **viewer+** role.
+Returns sync health information for a connector. Requires **viewer+** role. A connector outside the key's spaces answers `404`, as an unknown id does.
 
 **Response:**
 ```json

@@ -560,6 +560,8 @@ curl https://your-docbrain/api/v1/connectors/{id}/status \
   -H "Authorization: Bearer <api-key>"
 ```
 
+A key limited to some spaces gets `404` for a connector outside its spaces, the same answer as an unknown id.
+
 Response:
 
 ```json
