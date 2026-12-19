@@ -830,8 +830,8 @@ Controls how documents are split into chunks for embedding. See **[docs/chunking
 | `RAG_CONTEXT_WINDOW_CHUNKS` | `3` | Neighbouring chunks fetched on each side of a matched chunk, so the answer sees the passage and not only the fragment. `0` turns the expansion off. Lookup questions (find, who owns) never expand. |
 | `RAG_LIVE_DATA_BUDGET_BYTES` | `32768` | **Aggregate** ceiling on the LIVE DATA block — the concatenation of *every* MCP tool block spliced into one synthesis prompt. Each tool's own output is already capped by `DOCBRAIN_MCP_DEFAULT_TOOL_OUTPUT_CAP_BYTES` (default 32768), so this setting is what bounds **several tools answering at once**; nothing else does. Measured 2026-09-04: a Confluence tool returned 103,479 bytes and reached the prompt as 8,475 after per-tool capping and redaction, so one tool rarely approaches this ceiling. Over budget the block is truncated with an explicit marker and a `warn` log (`live tool output exceeds the synthesis budget`), because a provider does not reject an over-long prompt — it drops the overflow silently. |
 | `RAG_TOP_K` | `10` | Chunks retrieved per query. Higher = more context passed to LLM, higher token cost. Results whose title, section and text are exactly the same (one file kept in several folders or repositories) take one of these places, not one each: the best-ranked copy is kept, and among copies that rank exactly alike, the one whose link shares more words with the question. The retrieval trace names the kept chunk on each other copy's row (`same_text_as`). Text that differs by even one character keeps its own place. There is no setting for this. |
-| `RAG_MAX_PER_SOURCE` | `3` | Max chunks per **source group** in the final top-k, where the group is the chunk's `space`: the space key for Confluence (`ENG`, `OPS`, …) and the literal `local` for local-file ingest — *not* the `source_type`. A distribution cap: it stops one group crowding out the others. **Skipped entirely when fewer than two groups are eligible** — with a single group (local-only, one-space Confluence, …) it would otherwise cap total LLM context at 3 chunks regardless of `RAG_TOP_K`, which starves synthesis and presents as a weak model rather than a truncated context. With two or more groups it binds normally, and it may then leave the result under `RAG_TOP_K` by design: two groups at the default of 3 yield at most 6 chunks even with `RAG_TOP_K=10`. Raise this value if you want a small number of groups to fill top-k. |
-| `RAG_MAX_PER_DOCUMENT` | `2` | Max chunks from any one **document** in the final top-k. Bounds redundancy: consecutive chunks of one document are frequently near-duplicates. Never relaxed — unlike the per-source cap, this is not about distribution across sources. |
+| `RAG_MAX_PER_SOURCE` | — | Max chunks per **source group** in the final top-k, where the group is the chunk's `space`: the space key for Confluence (`ENG`, `OPS`, …) and the literal `local` for local-file ingest — *not* the `source_type`. Unset (the default) means no per-source cap: the answer gets the best `RAG_TOP_K` chunks, whatever group they come from. A fixed default left answers short of evidence: with one large group and one small one, a cap of 3 filled 4 of 10 places. Set it to stop one group crowding out the others. It then binds only when two or more groups are eligible, and it can leave the result under `RAG_TOP_K`: two groups at 3 give at most 6 chunks. A value below 1 counts as 1. |
+| `RAG_MAX_PER_DOCUMENT` | `3` | Max chunks from any one **document** in the final top-k. Bounds redundancy: consecutive chunks of one document are frequently near-duplicates. Never relaxed — unlike the per-source cap, this is not about distribution across sources. |
 | `RAG_BM25_BOOST` | `1.0` | BM25 keyword search weight relative to vector search. Raise (e.g. `2.0`) for corpora with lots of exact-match queries (error codes, tool names). |
 | `SEARCH_MIN_SCORE` | `0.0` | Drop retrieved chunks below this relevance score. `0.0` keeps everything; `0.3`–`0.4` filters low-signal noise. |
 | `OPENSEARCH_INDEX` | `docbrain-chunks` | Name of the document chunk index in OpenSearch |
@@ -1707,6 +1707,67 @@ share a name:
 **Boot behaviour.** Dynamic manifests are excluded from eligibility until the
 first successful probe completes. Status surfaces in the admin detail endpoint
 as `pending` -> `ok` (or `failed` / `requires_probe_user`).
+
+### Reads that follow a read (`follow_ups`)
+
+In a manifest's `meta_gateway` block, `follow_ups` lists reads that DocBrain
+makes after a successful read of a given target. Each entry names the read it
+follows (`after`), the read to make (`target`) and that read's arguments
+(`args`). The answer loop makes them at the start of its next round, and only
+while the loop has time left. A turn makes at most four, shared by all its
+rounds, so follow-ups due in an earlier round take the places first. When more
+are due at once than there are places left, every read's first follow-up goes
+before any read's second, and between two reads the one made first goes first.
+So the list order holds only among the follow-ups of one read. A follow-up left
+out is not made later in the turn, and the answer does not say that it was left
+out. A follow-up's own result never starts another follow-up. The target goes
+through the gateway's read-only check like any other call.
+
+A string in `args` can hold placeholders:
+
+- `{path}` reads the result of the `after` read, as a dotted path: `{key}`,
+  `{fields.parent.key}`.
+- `{call.name}` reads the argument `name` of the `after` call itself.
+- `|int` at the end, as in `{call.pullNumber|int}`, sends the value as a
+  number. The placeholder must then be the whole string.
+
+When `{call.name}` is the whole string, the value is sent as the call had it: a
+string unchanged, a number as text. Inside a longer string, and for any result
+path, a value is used only when it is 1 to 128 letters, digits, `.`, `_`, `:` or
+`-`. A follow-up is not sent when a placeholder has no value, when the value is
+a list or an object, or when the follow-up would repeat the call it follows.
+`{call.name}` never reads a value the deployment supplied through
+`argument_values`. Because `call.` always means the call, a result field named
+`call` can be read only as a bare `{call}`.
+
+A follow-up is also made after a read that found nothing. When a result is not
+JSON, such as a diff or plain text, a result path finds nothing in it: a
+follow-up that needs a value from the result is not made, and one that reads
+only the call still is.
+
+This example uses placeholder backend and tool names. Check each tool's argument
+names in your gateway before you declare it:
+
+```yaml
+meta_gateway:
+  # search_tool, describe_tool, invoke_tool, read_only_proof ...
+  follow_ups:
+    # After a pull request is read: chat messages that mention it, newest first.
+    - after: { backend: code-host, tool: pull_request_read }
+      target: { backend: chat, tool: search_messages }
+      args: { query: '{call.pullNumber}', sort: timestamp, sort_dir: desc }
+    # After a pull request is read: the files it changed.
+    - after: { backend: code-host, tool: pull_request_read }
+      target: { backend: code-host, tool: pull_request_read }
+      args: { method: get_files, owner: '{call.owner}', repo: '{call.repo}', pullNumber: '{call.pullNumber|int}' }
+    # After a code search: the pull requests that match the same words, latest first.
+    - after: { backend: code-host, tool: search_code }
+      target: { backend: code-host, tool: search_pull_requests }
+      args: { query: '{call.query}', sort: updated, order: desc }
+```
+
+A DocBrain release older than this one does not know `{call.name}` and leaves
+such a follow-up out, so the same manifest can be rolled back.
 
 ### Rootly on-call shim
 

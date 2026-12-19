@@ -1,0 +1,63 @@
+{
+  "about": "The claim check's verdict as the sentences a reader gets around an answer (#836 decision 4). docbrain-core's claim_verifier::reader_lines and the connector's verification_lines are both tested on this file, because the connector cannot depend on docbrain-core. verification null: the response carries no verification field (the check is off on that deployment).",
+  "cases": [
+    {
+      "case": "off: no verification on the response",
+      "verification": null,
+      "before": [],
+      "after": []
+    },
+    {
+      "case": "failed: the server's notes, above the answer, in order",
+      "verification": {
+        "status": "failed",
+        "checked": 2,
+        "notes": [
+          "⚠ Unverified: the documentation says `clusters/dev/apps/kustomization.yaml`, which does not exist in the connected sources.",
+          "⚠ Corrected: the documentation says `docs/old.md`, which no longer exists. Verified location: `docs/new.md`."
+        ]
+      },
+      "before": [
+        "⚠ Unverified: the documentation says `clusters/dev/apps/kustomization.yaml`, which does not exist in the connected sources.",
+        "⚠ Corrected: the documentation says `docs/old.md`, which no longer exists. Verified location: `docs/new.md`."
+      ],
+      "after": []
+    },
+    {
+      "case": "failed with nothing to say: silence, never a failure the reader cannot act on",
+      "verification": { "status": "failed", "checked": 1, "notes": [] },
+      "before": [],
+      "after": []
+    },
+    {
+      "case": "passed, one path: one quiet line after the answer",
+      "verification": { "status": "passed", "checked": 1, "notes": [] },
+      "before": [],
+      "after": ["1 referenced path checked against the source."]
+    },
+    {
+      "case": "passed, several paths",
+      "verification": { "status": "passed", "checked": 3, "notes": [] },
+      "before": [],
+      "after": ["3 referenced paths checked against the source."]
+    },
+    {
+      "case": "passed with nothing checked: no line",
+      "verification": { "status": "passed", "checked": 0, "notes": [] },
+      "before": [],
+      "after": []
+    },
+    {
+      "case": "nothing checkable: not a verdict, no line",
+      "verification": { "status": "nothing_checkable", "checked": 0, "notes": [] },
+      "before": [],
+      "after": []
+    },
+    {
+      "case": "unavailable: the listings could not be read, no line",
+      "verification": { "status": "unavailable", "checked": 0, "notes": [] },
+      "before": [],
+      "after": []
+    }
+  ]
+}
