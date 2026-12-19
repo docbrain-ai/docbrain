@@ -225,6 +225,9 @@ docbrain token list
   e5f6a7b8-...                         CI Pipeline Key          viewer   2026-01-15           never
 ```
 
+If the CLI is signed in with a key limited to some spaces, the list leaves out your keys that reach beyond those
+spaces. To see all of them, sign in to the web app with your account instead of an API key, and open **My API keys**.
+
 ---
 
 ### `docbrain token revoke <id>`
@@ -235,7 +238,10 @@ Revoke one of your API tokens.
 docbrain token revoke a1b2c3d4-e5f6-...
 ```
 
-The token is invalidated immediately. You can only revoke tokens that belong to your own account. Admins can revoke any user's token via the admin API (`DELETE /api/v1/admin/keys/{id}`).
+The server that handles the call stops accepting the key at once, and any other server replica stops within five
+minutes. You can only revoke keys that belong to your own account. When the CLI is signed in with a key limited to some
+spaces, it can revoke only the keys that `docbrain token list` shows. To revoke another person's key, call the admin API
+(`DELETE /api/v1/admin/keys/{id}`) with an admin key that has no space limit.
 
 ---
 
