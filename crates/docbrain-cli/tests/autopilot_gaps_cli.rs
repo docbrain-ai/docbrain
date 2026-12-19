@@ -51,3 +51,26 @@ fn an_admin_still_sees_the_askers_questions() {
     assert!(out.status.success(), "stderr:\n{}", String::from_utf8_lossy(&out.stderr));
     assert!(stdout.contains("Samples: \"how do I rotate the signing key\""), "{stdout}");
 }
+/// Four gaps a viewer gets: one described, then a description that is null, missing and empty (#1209: the server
+/// sends null for a gap with none).
+const DESCRIPTIONS: &str = r#"[{"id":"6f1c9c4e-0000-4000-8000-0000000000b1","label":"Described gap","description":"Questions about rotating the release signing key.","query_count":4,"avg_confidence":0.31,"severity":"low","status":"open","gap_type":"missing_doc","unique_users":3,"negative_ratio":0.5,"created_at":"2026-12-01T10:00:00Z","updated_at":"2026-12-18T10:00:00Z"},{"id":"6f1c9c4e-0000-4000-8000-0000000000b2","label":"Null description gap","description":null,"query_count":2,"avg_confidence":0.4,"severity":"low","status":"open","gap_type":"missing_doc","unique_users":1,"negative_ratio":0.0,"created_at":"2026-12-01T10:00:00Z","updated_at":"2026-12-18T10:00:00Z"},{"id":"6f1c9c4e-0000-4000-8000-0000000000b3","label":"Missing description gap","query_count":2,"avg_confidence":0.4,"severity":"low","status":"open","gap_type":"missing_doc","unique_users":1,"negative_ratio":0.0,"created_at":"2026-12-01T10:00:00Z","updated_at":"2026-12-18T10:00:00Z"},{"id":"6f1c9c4e-0000-4000-8000-0000000000b4","label":"Empty description gap","description":"","query_count":2,"avg_confidence":0.4,"severity":"low","status":"open","gap_type":"missing_doc","unique_users":1,"negative_ratio":0.0,"created_at":"2026-12-01T10:00:00Z","updated_at":"2026-12-18T10:00:00Z"}]"#;
+
+/// The line right after a gap's heading line (the one naming its label).
+fn line_after(stdout: &str, label: &str) -> String {
+    let lines: Vec<&str> = stdout.lines().collect();
+    let at = lines.iter().position(|l| l.contains(label)).unwrap_or_else(|| panic!("no heading for {label}:\n{stdout}"));
+    lines.get(at + 1).map(|l| l.to_string()).unwrap_or_default()
+}
+
+#[test]
+fn a_gaps_description_is_printed_only_when_it_has_one() {
+    let (url, _rx) = listener("200 OK", DESCRIPTIONS);
+    let out = gaps(&url);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "stderr:\n{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(line_after(&stdout, "Described gap"), "     Questions about rotating the release signing key.", "{stdout}");
+    for label in ["Null description gap", "Missing description gap", "Empty description gap"] {
+        let next = line_after(&stdout, label);
+        assert!(next.starts_with("     ID: "), "{label}: no description line, the ID comes next; got {next:?}:\n{stdout}");
+    }
+}
