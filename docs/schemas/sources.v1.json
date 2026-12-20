@@ -128,7 +128,7 @@
     "found": { "enum": ["some", "none", "not_searched"],
                "description": "none: searched, and nothing readable above the floor. not_searched: refused, or stopped before the search ended; not a statement about what is on record." },
     "live_state": {
-      "description": "Whether the question asks about live state (what is running now). When it does, every source is a dated record, never the current value, and note says so. decided is false when the classifier failed.",
+      "description": "Whether the question asks about live state (what is running now). When it does, every source is a dated record, never the current value, and note says so. decided is false when the classifier failed, when the question was refused, or when the turn's time limit stopped it before the question was classified.",
       "type": "object", "additionalProperties": false, "required": ["decided", "about_live_state", "note"],
       "properties": { "decided": { "type": "boolean" }, "about_live_state": { "type": "boolean" }, "note": { "type": ["string", "null"] } }
     },
@@ -137,7 +137,7 @@
       "type": "object", "additionalProperties": false, "required": ["top_k", "below_floor", "beyond_top_k"],
       "properties": { "top_k": { "type": "integer", "minimum": 1, "description": "The most sources returned, after the server's cap." },
                       "below_floor": { "type": "integer", "minimum": 0, "description": "Readable hits under the display floor, left out. A hit the reader's access rules hide is never counted." },
-                      "beyond_top_k": { "type": "integer", "minimum": 0, "description": "Readable hits above the floor left out by top_k." } }
+                      "beyond_top_k": { "type": "integer", "minimum": 0, "description": "Readable sources above the floor that top_k left out. It counts sources, where below_floor counts hits." } }
     },
     "left_out": {
       "type": "object", "additionalProperties": false, "required": ["deleted"],
@@ -165,7 +165,7 @@
       ]
     },
     "access": {
-      "description": "Null when no access rule hid or would have hidden anything. Otherwise what the reader's access rules did, as an answer reports it: fully_denied when they hid every hit, and denied_count only in disclosed mode.",
+      "description": "Null when no access rule hid or would have hidden anything. Otherwise what the reader's access rules did, as an answer reports it: fully_denied when they hid every hit. denied_count is always present: the count in disclosed mode, 0 in the other modes.",
       "oneOf": [
         { "type": "null" },
         { "type": "object", "additionalProperties": false, "required": ["mode", "filter_applied", "fully_denied", "denied_count"],

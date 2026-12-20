@@ -298,7 +298,7 @@ it then fails with "This conversation has expired" — ask again without `--cont
 ### `docbrain sources <question>`
 
 Get what DocBrain holds on a question, with no written answer. You get the ranked sources,
-each with its link, its passages, its edit date, and what DocBrain's code knows about it. Use
+each with its link, its passages, its edit date, and what DocBrain's code decided about it. Use
 it when you, or your coding agent, read and check the sources yourself. For a written answer,
 use `docbrain ask`.
 
@@ -323,6 +323,8 @@ the files you named, then one line for each of these:
 - Passages were left out to keep the reply within its size.
 - Your access rules hid passages from you. The line follows the server's denial setting, and
   says nothing in silent mode.
+- The turn stopped at its time limit. The sources shown are what it had by then.
+- DocBrain couldn't read the decisions tied to your files.
 - A step fell back (`degraded`), or DocBrain didn't check something (`not checked`), such as
   conflicts between sources or the live systems.
 
@@ -333,14 +335,14 @@ the files you named, then one line for each of these:
   too. Repeat it for more files. It needs a checkout whose remote DocBrain can name (the
   branch's upstream remote, `origin`, or `upstream`). Otherwise the command stops and sends
   nothing.
-- `--top-k <N>`: The most sources returned. The server caps it at its own `top_k`.
+- `--top-k <N>`: The most sources returned. The server caps it at its `RAG_TOP_K` setting.
 - `--json`: Print the server's reply exactly as it was sent, in the open `docbrain-sources`
   format, version 1. The schema is [`docs/schemas/sources.v1.json`](schemas/sources.v1.json).
 - `--api-key <key>`: Override the stored API key.
 
 When the server returns an error, for example HTTP 503 when its search is down, the command
-exits with the status and the server's message, and prints nothing on stdout. A script never
-reads an error as an empty list.
+fails. It prints the status and the server's message on stderr and nothing on stdout, so a
+script can't take an error for an empty list.
 
 ---
 

@@ -375,7 +375,7 @@ from the editor. Direction is read unless marked write — write tools require
 |------|-----------|--------------|
 | `docbrain_context` | read | What the organization already knows about the files you are about to change — decisions, caveats and constraints against those exact paths, with a stale-knowledge warning first |
 | `docbrain_ask` | read | Ask a question about your organization's knowledge; cited answer, or an honest "not in the record" |
-| `docbrain_sources` | read | What DocBrain holds on a question, with no written answer, for an agent that checks the sources itself: the ranked sources with their links, passages and edit dates, and what DocBrain's code decided about each. Pass `file_paths` to get the team decisions tied to the files you're about to change |
+| `docbrain_sources` | read | What DocBrain holds on a question, with no written answer, for an agent that checks the sources itself: the ranked sources with their links, passages, and edit dates, and what DocBrain's code decided about each. Through the stdio connector, started in a checkout whose remote DocBrain can name, pass `file_paths` to get the team decisions tied to the files you're about to change. At `/api/v1/mcp` the tool takes no `file_paths` |
 | `docbrain_incident` | read | Incident-mode search — prioritises runbooks, past incident resolutions, on-call procedures and troubleshooting guides over general documentation |
 | `docbrain_suggest_capture` | read | Whether a documentation gap exists for a file or function, before you write a capture nobody needs |
 | `docbrain_freshness` | read | Freshness report — which documentation has gone stale, and how stale |
