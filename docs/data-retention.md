@@ -118,22 +118,44 @@ How a purge works, scheduled or manual:
 2. Each document is removed from the search index first, then deleted from Postgres with its chunks and
    everything attached to it. Every answer that drew on it loses its text and the sources it quoted, a turn the
    asker left after the answer was shown included, so the answer cache cannot serve it again and its answer page
-   says the answer was erased.
+   says the answer was erased. The names, relations and descriptions DocBrain learned from the document go too,
+   unless a document or capture that still exists also backs them, and so does the text of every answer that took
+   that graph text, or an earlier answer drawn from the document, into its prompt.
 3. If the search index cannot remove a document, that document is kept and the purge stops there. The audit log
    says why, and the next purge starts again from it. A document is never deleted while the search index still
    holds it, because it would go on answering questions.
 
-What a purge does not reach: a conversation in progress keeps its earlier turns until 30 minutes after its last
-question, so a later answer in it can repeat purged text; an answer that was being written while the purge ran is
-stored after it; the short description of a named thing (a service, a team) and the one-line resolution of an
-incident that DocBrain drew from an answer stay until a later answer replaces them; and a later answer that used
-an erased answer as background keeps its text, because DocBrain records which documents an answer was drawn from,
-not which earlier answers it leaned on. A list of document titles that the asker left in the moment between its
-text and the end of the answer keeps those titles. Rows recorded before the release that brought this (#765 in
-the changelog) are reached only in part: an answer made from a document an earlier purge removed keeps its text,
-since nothing recorded which documents those purges removed; a turn the asker left after the answer was shown
-recorded no documents, so no purge finds it, and it stays until the episode itself is pruned; and a turn stopped
-at the time limit after text was shown says "stopped" on its answer page, not "erased", once a purge erases it.
+A minute after the server starts, and at the start of every purge, DocBrain also clears the graph text and the
+answers that still name a document or capture that no longer exists: one purged before the release that brought
+this (#798 in the changelog), or purged by an older server during a rolling update. It works in small batches; a
+batch that fails is tried again a minute later.
+
+What a purge does not reach:
+
+- A conversation in progress keeps its earlier turns until 30 minutes after its last question, so a later answer
+  in it can repeat purged text.
+- An answer that was being written while the purge ran is stored after it.
+- The one-line resolution of an incident that DocBrain drew from an answer stays until a later answer replaces it,
+  and so does an answer that took that line in.
+- What a live tool fetched from the purged item stays in the answers the tool helped write, and in answers that
+  took one of those as background.
+- Drafts are not reached.
+- A list of document titles that the asker left in the moment between its text and the end of the answer keeps
+  those titles.
+- An item that was ingested again before its old graph text was cleared keeps that text, and so do the answers
+  that took it: the new copy has the same key, so the old text cannot be told from the new.
+
+Rows recorded before a release are reached only in part:
+
+- Before #798: an answer keeps what it took beyond the documents it retrieved, such as an earlier answer it used as
+  background. Graph text in rows from then that came from documents the row's sources never named stays, and so
+  does that text where later answers carried it into newer rows, because nothing links it to the purged document.
+- Before #765: an answer made from a document an earlier purge removed keeps its text, since nothing recorded which
+  documents those purges removed. A turn the asker left after the answer was shown recorded no documents, so no
+  purge finds it, and it stays until the episode itself is pruned. A turn stopped at the time limit after text was
+  shown says "stopped" on its answer page, not "erased", once a purge erases it.
+- During the rolling update to #798: an answer a newer server stored that knows a document an older server purged
+  only through an earlier answer it took keeps that text.
 
 ---
 
