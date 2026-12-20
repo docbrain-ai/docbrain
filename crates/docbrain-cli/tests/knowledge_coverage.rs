@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
 /// The later parts of the CLI a duty may be left to.
-const LATER: [&str; 3] = ["hook", "mcp", "job"];
+const LATER: [&str; 4] = ["hook", "mcp", "job", "sync"];
 
 /// The refs of the crate's map whose cover names `cli`, and every ref it has.
 fn crate_refs(root: &Path) -> (BTreeSet<String>, HashSet<String>) {

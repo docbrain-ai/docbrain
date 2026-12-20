@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! One exit contract for the three commands: 0 nothing failed, 2 the command's own failure (a gate that fails,
-//! a record refused), 3 it could not run (a usage error, no repository, an object not in the local history).
+//! One exit contract for `context`, `status` and the removed `record`: 0 nothing failed, 2 the command's own failure
+//! (a gate that fails), 3 it could not run (a usage error, no repository, an object not in the local history, or
+//! `record`, which runs nothing).
 
 use std::ffi::OsString;
 

@@ -4,9 +4,10 @@
 //! branch's upstream remote, `origin`, `upstream`) and the root-relative paths to `context` v2, over HTTPS with no
 //! MCP (G-6), and prints the server's `text` unchanged after the records. A server without v2 answers 404: the CLI
 //! asks v1 and prints N7's line, "DocBrain not checked: the server is older than this client". Whenever DocBrain did
-//! not check, one line says so; the exit stays the records' exit. A checkout with no remote DocBrain can name has no
-//! repository to ask about, so `context` stays offline (`knowledge_cli::never_opens_a_socket`). Real git
-//! repositories and a fake server; all values are synthetic.
+//! not check, one line says so; the exit stays the records' exit. A checkout with no remote at all has no repository to
+//! ask about, so `context` stays offline and silent (`knowledge_cli::never_opens_a_socket`); one whose remotes DocBrain
+//! cannot name gets the edit hook's line and asks nothing (#1107). Real git repositories and a fake server; all values
+//! are synthetic.
 //!
 //! Mutants: `CliTextReordered` and `CliTextCut` fail `shows_the_servers_text_unchanged_and_in_order_beside_the_records`;
 //! `CliRemotesOutOfOrder` fails `sends_the_checkouts_remotes_in_t9s_order`; `CliNoV1Fallback` and
@@ -220,6 +221,30 @@ mod not_checked_line_per_case {
         drop(closed);
         let out = context(&r, r.dir(), &url, &["charts/api/values.yaml"]);
         assert!(out.stdout.ends_with("\n\nDocBrain not checked: the server cannot be reached\n"), "{}", out.stdout);
+    }
+
+    /// #1107: a checkout whose remotes DocBrain cannot name (another name than origin, upstream or the branch's, or a
+    /// host other than github.com and gitlab.com) gets the edit hook's line, in every output form, and nothing is
+    /// sent. A checkout with no remote at all stays silent (`knowledge_cli::never_opens_a_socket`).
+    #[test]
+    fn no_remote_docbrain_can_name() {
+        const LINE: &str =
+            "DocBrain not checked: this checkout has no origin, upstream or branch remote on github.com or gitlab.com";
+        for (name, at) in [("mirror", "git@github.com:acme/app.git"), ("origin", "git@git.example.internal:team/app.git")] {
+            let r = Repo::new();
+            r.write("charts/api/values.yaml", "replicaCount: 2\n");
+            r.commit("first");
+            r.git(&["remote", "add", name, at]);
+            let (url, rx) = fake(vec![(V2, "200 OK", v2_reply())]);
+            let out = context(&r, r.dir(), &url, &["charts/api/values.yaml"]);
+            assert_eq!(out.stdout, format!("No records apply.\n\n{LINE}\n"), "{name} {at}");
+            let brief = context(&r, r.dir(), &url, &["--brief", "charts/api/values.yaml"]);
+            assert_eq!(brief.stdout, format!("{LINE}\n"), "{name} {at}");
+            let as_json = context(&r, r.dir(), &url, &["--json", "charts/api/values.yaml"]);
+            let v: Value = serde_json::from_str(&as_json.stdout).expect("JSON");
+            assert_eq!(v["server"], json!({"not_checked": LINE, "v1": null}), "{name} {at}: {v}");
+            assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "{name} {at}: a request was sent");
+        }
     }
 
     /// Any other refusal: the status, on one line.

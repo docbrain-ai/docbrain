@@ -366,9 +366,20 @@ enum Commands {
     },
     /// Show CLI and server version, and which instance answers at this URL
     Version,
-    /// Write a record of a decision, fact, procedure or question into .knowledge/ and stage it
-    Record(knowledge::RecordArgs),
-    /// Show the .knowledge/ records that apply to files
+    // Removed: knowledge is captured where people work and saved on the DocBrain server, never typed in. Hidden, it
+    // reads nothing and writes nothing; whatever follows it, it prints how to capture and read knowledge now and exits
+    // 3, so an old script or agent gets the way forward rather than clap's bare "unrecognized subcommand".
+    #[command(hide = true, disable_help_flag = true, about = knowledge::RECORD_REMOVED)]
+    Record {
+        #[arg(num_args = 0.., trailing_var_arg = true, allow_hyphen_values = true, value_name = "ARGS")]
+        _ignored: Vec<std::ffi::OsString>,
+    },
+    /// Show the .knowledge/ records that apply to files, then the team's decisions DocBrain holds for those files
+    ///
+    /// The records come from the repository's .knowledge/ folders. When the checkout has a remote on github.com or
+    /// gitlab.com (the current branch's remote, origin, or upstream), context also asks your DocBrain server for the
+    /// team's decisions tied to the files and prints them after the records. It uses your sign-in and waits up to 5
+    /// seconds for each answer. If DocBrain didn't check, a line that starts with "DocBrain not checked:" says why.
     Context(knowledge::ContextArgs),
     /// List every record's state, or judge a change with --base
     Status(knowledge::StatusArgs),
@@ -3574,10 +3585,12 @@ fn main() -> Result<()> {
     // The `.knowledge/` commands are offline: they run before any file, sign-in or server is read. `context` reads
     // the sign-in only in a checkout that names a repository, to ask for the team's decisions (#522).
     let command = match cli.command {
-        Commands::Record(args) => std::process::exit(knowledge::run_record(args).code()),
+        Commands::Record { .. } => std::process::exit(knowledge::run_record_removed()),
         Commands::Context(args) => {
-            let target = || context_target(cli.profile.as_deref(), cli.api_key.as_deref(), shell);
-            std::process::exit(knowledge::run_context(args, &target).code())
+            // Owned, so the edit hook reads the sign-in inside its one second, on the thread that asks (#1107).
+            let (profile, api_key) = (cli.profile.clone(), cli.api_key.clone());
+            let target = move || context_target(profile.as_deref(), api_key.as_deref(), shell);
+            std::process::exit(knowledge::run_context(args, target).code())
         }
         Commands::Status(args) => std::process::exit(knowledge::run_status(args).code()),
         other => other,
@@ -3661,7 +3674,7 @@ async fn run(cli: Cli, shell: &'static ShellIdentityEnv) -> Result<()> {
     };
 
     match cli.command {
-        Commands::Record(_) | Commands::Context(_) | Commands::Status(_) => {
+        Commands::Record { .. } | Commands::Context(_) | Commands::Status(_) => {
             anyhow::bail!("the .knowledge/ commands run before the server is resolved")
         }
         Commands::Login { server, email, github, gitlab, oidc } => {

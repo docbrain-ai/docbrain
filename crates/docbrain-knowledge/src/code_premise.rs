@@ -27,6 +27,10 @@
 use docbrain_evidence::repo::{self, Form};
 use sha2::{Digest, Sha256};
 
+/// The version of this module's compare, which a premise's status comes from. The server's reply echoes it, and a
+/// client on another version shows "DocBrain not checked". The server and the client share this one constant.
+pub const COMPARE_VERSION: u32 = 1;
+
 /// The longest expression, in bytes, for the whole pair: the create route's byte limit
 /// (`routes/fragments.rs:207`). The store's CHECK counts characters (`premises/extract.rs:199-200`).
 pub const MAX_EXPRESSION_BYTES: usize = 2048;

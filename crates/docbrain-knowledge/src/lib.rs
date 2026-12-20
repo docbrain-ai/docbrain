@@ -36,6 +36,7 @@ pub mod resolve;
 pub mod route;
 pub mod scalar;
 pub mod secret;
+pub mod sync;
 pub mod tree;
 pub mod value;
 pub mod yaml;

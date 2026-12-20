@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! `docbrain context <paths>`: the records that apply to files, in the order of `SEMANTICS.md` §Routing, the first
-//! 20 unless `--all`. `--brief` gives one line per record in at most 4,096 bytes; nothing at all when none applies.
-//! When the checkout names a repository, the team's decisions tied to the files follow the records (`decisions`).
+//! 20 unless `--all`. `--brief` gives one line per record, the records in at most 4,096 bytes and none when none
+//! applies; what the server says follows either way.
+//! When the checkout names a repository, the team's decisions tied to the files follow the records (`decisions`); when
+//! its remotes name none DocBrain can read, one line says so, as the edit hook does.
 
 use std::path::Path;
 
@@ -25,9 +27,14 @@ use super::trees::{Review, open_trees, review, tree_error_line};
 /// The most `--brief` prints, every line counted.
 const BRIEF_MAX_BYTES: usize = 4096;
 
-/// `target` resolves the server and key; it is called only when the checkout names a repository.
-pub(crate) fn run_context(args: ContextArgs, target: &dyn Fn() -> Result<Target, String>) -> Exit {
-    context(&args, target).unwrap_or_else(|line| {
+/// `target` resolves the server and key; it is called only when the checkout names a repository. It is owned and
+/// `Send`, so the edit hook reads the sign-in on the thread that asks, within its one second (#1107).
+pub(crate) fn run_context(args: ContextArgs, target: impl Fn() -> Result<Target, String> + Send + 'static) -> Exit {
+    // `--hook`: the agent's input on standard input instead of paths (#1107).
+    if args.hook.is_some() {
+        return super::hook::run(target);
+    }
+    context(&args, &target).unwrap_or_else(|line| {
         eprintln!("{line}");
         Exit::Usage
     })
@@ -55,9 +62,13 @@ fn context(args: &ContextArgs, target: &dyn Fn() -> Result<Target, String>) -> R
     let (report, files) = route::context_with_files(&j.h, &paths, cap).map_err(|e| tree_error_line(&e))?;
     // The review is read only when there is a record to label.
     let reviewed = if report.records.is_empty() { Review::Unknown } else { review(&s, &j, args.base.as_deref()) };
-    // #522 T9: the checkout's cleaned remotes; none (no remote DocBrain can name) means no repository to ask about.
-    let remotes = docbrain_evidence::checkout::remotes(&cwd);
-    let server = (!remotes.is_empty()).then(|| decisions::ask(target(), &remotes, &paths));
+    // #522 T9: the checkout's cleaned remotes. No remote at all means no repository to ask about, and nothing is said;
+    // remotes DocBrain cannot name, or git failing, is N7's line, the one the edit hook says (#1107).
+    let server = match decisions::repository(&cwd) {
+        Ok(Some(remotes)) => Some(decisions::ask(target(), &remotes, &paths)),
+        Ok(None) => None,
+        Err(why) => Some(decisions::not_checked(&why.reason())),
+    };
     let text = if args.json {
         let mut v = context_json(&report, &files, &reviewed);
         if let Some(server) = &server {

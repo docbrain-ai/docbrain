@@ -575,6 +575,12 @@ mod tests {
         ("docbrain-knowledge/src/gate.rs", "matches_any", false, "the files a check's glob matches"),
         ("docbrain-knowledge/src/gate.rs", "prefetch_inputs", false, "the files a check's glob matches"),
         ("docbrain-knowledge/src/resolve.rs", "layer", false, "the files a `config_key` layer's glob matches"),
+        (
+            "docbrain-knowledge/src/sync.rs",
+            "read_branch_bounded",
+            false,
+            "the record files at a commit, ids and hashes for the sync job's report; a linked folder is not followed, its records read as missing",
+        ),
     ];
 
     /// The second half of the test above: every `Tree::list` call is in `LISTINGS`, so a new surface that lists

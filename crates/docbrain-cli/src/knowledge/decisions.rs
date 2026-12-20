@@ -3,12 +3,16 @@
 //! N7, N20). It asks `context` v2 over HTTPS alone (G-6: no MCP) with the checkout's cleaned remotes in T9's order
 //! and the paths from the work tree's top, and shows the server's `text` unchanged: the server ordered and capped it.
 //! When DocBrain did not check, one line says why (N7), never "none"; a server without v2 gets v1 after N7's line.
-//! Nothing here changes the exit code: that stays the records'.
+//! Which repository a checkout names, and the line when it names none DocBrain can read, is one rule for `context` and
+//! its edit hook (`repository`). Nothing here changes the exit code: that stays the records'.
 
+use std::path::Path;
 use std::time::Duration;
 
-use docbrain_evidence::checkout::NOT_CHECKED_SERVER_OLDER;
+use docbrain_evidence::checkout::{self, NOT_CHECKED_SERVER_OLDER};
 use serde_json::{Value, json};
+
+use super::paths;
 
 /// The server and key the CLI resolves for every online command, as one pair.
 pub(crate) struct Target {
@@ -56,8 +60,46 @@ impl Server {
     }
 }
 
-fn not_checked(reason: &str) -> Server {
+pub(super) fn not_checked(reason: &str) -> Server {
     Server::NotChecked { line: format!("DocBrain not checked: {reason}"), v1: None }
+}
+
+/// Why a checkout that has remotes gives DocBrain no repository to ask about (N7). `context` and its edit hook say the
+/// same line (#1107, quality standard 7).
+#[derive(Debug)]
+pub(crate) enum Unasked {
+    /// git could not run or failed: git's one line.
+    Git(String),
+    /// Remotes, none of which DocBrain can name: none is `origin`, `upstream` or the branch's, or each is on a host
+    /// other than github.com and gitlab.com, an SSH host alias included (`checkout::remotes` reads the URL as written).
+    Unnamed,
+}
+
+impl Unasked {
+    /// N7's reason, the text after "DocBrain not checked: ".
+    pub(crate) fn reason(&self) -> String {
+        match self {
+            Unasked::Git(e) => format!("git failed ({e})"),
+            Unasked::Unnamed => {
+                "this checkout has no origin, upstream or branch remote on github.com or gitlab.com".to_owned()
+            }
+        }
+    }
+}
+
+/// The repository the checkout at `dir` names to DocBrain (#522 T9): its cleaned remotes in T9's order, at least one;
+/// `Ok(None)` when it has no remote at all, so there is nothing to ask about and nothing is said; or why DocBrain cannot
+/// ask. One rule for `context` and its edit hook (#1107).
+pub(crate) fn repository(dir: &Path) -> Result<Option<Vec<String>>, Unasked> {
+    let remotes = checkout::remotes(dir);
+    if !remotes.is_empty() {
+        return Ok(Some(remotes));
+    }
+    match paths::has_remote(dir) {
+        Ok(true) => Err(Unasked::Unnamed),
+        Ok(false) => Ok(None),
+        Err(e) => Err(Unasked::Git(e)),
+    }
 }
 
 /// Asks DocBrain for the decisions tied to `paths` in the repository `remotes` name (T9's order, at least one). No
