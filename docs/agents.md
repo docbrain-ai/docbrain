@@ -4,7 +4,7 @@ When a team agrees on a constraint in a pull request, a Slack thread, or a debug
 
 A static `CLAUDE.md` file only covers what someone remembered to write down in one repo, and nothing checks whether those statements stay true when upstream config changes. DocBrain gives your coding agent `docbrain_context` to check existing decisions and premise warnings before editing a file, and a capture skill to save new decisions once you approve the draft.
 
-DocBrain serves twelve MCP tools to Claude Code, Cursor, VS Code, and any MCP-compatible editor from one address on your server; the client code is MIT licensed in [`crates/docbrain-mcp`](https://github.com/docbrain-ai/docbrain/tree/main/crates/docbrain-mcp). Five tools drive the core agent workflow, and the [full table](#all-twelve-tools) is at the end:
+DocBrain serves thirteen MCP tools to Claude Code, Cursor, VS Code, and any MCP-compatible editor from one address on your server; the client code is MIT licensed in [`crates/docbrain-mcp`](https://github.com/docbrain-ai/docbrain/tree/main/crates/docbrain-mcp). Five tools drive the core agent workflow, and the [full table](#all-thirteen-tools) is at the end:
 
 | Tool | Direction | What it does |
 |------|-----------|--------------|
@@ -364,10 +364,10 @@ declined finding. See [the fingerprint key](configuration.md#the-fingerprint-key
 - What contains these limits: a capture is visible only to its space, says who wrote it, and can be withdrawn at once
   or erased by an admin. If a secret was ever served, treat it as exposed and rotate it.
 
-## All twelve tools
+## All thirteen tools
 
 The five above are the ones this page's workflow uses. The MCP server declares
-twelve; the rest are the same capabilities the API and CLI expose, reachable
+thirteen; the rest are the same capabilities the API and CLI expose, reachable
 from the editor. Direction is read unless marked write — write tools require
 `editor` role or above, and the server refuses them below that.
 
@@ -375,6 +375,7 @@ from the editor. Direction is read unless marked write — write tools require
 |------|-----------|--------------|
 | `docbrain_context` | read | What the organization already knows about the files you are about to change — decisions, caveats and constraints against those exact paths, with a stale-knowledge warning first |
 | `docbrain_ask` | read | Ask a question about your organization's knowledge; cited answer, or an honest "not in the record" |
+| `docbrain_sources` | read | What DocBrain holds on a question, with no written answer, for an agent that checks the sources itself: the ranked sources with their links, passages and edit dates, and what DocBrain's code decided about each. Pass `file_paths` to get the team decisions tied to the files you're about to change |
 | `docbrain_incident` | read | Incident-mode search — prioritises runbooks, past incident resolutions, on-call procedures and troubleshooting guides over general documentation |
 | `docbrain_suggest_capture` | read | Whether a documentation gap exists for a file or function, before you write a capture nobody needs |
 | `docbrain_freshness` | read | Freshness report — which documentation has gone stale, and how stale |

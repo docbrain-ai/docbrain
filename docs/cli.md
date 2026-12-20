@@ -295,6 +295,55 @@ it then fails with "This conversation has expired" — ask again without `--cont
 
 ---
 
+### `docbrain sources <question>`
+
+Get what DocBrain holds on a question, with no written answer. You get the ranked sources,
+each with its link, its passages, its edit date, and what DocBrain's code knows about it. Use
+it when you, or your coding agent, read and check the sources yourself. For a written answer,
+use `docbrain ask`.
+
+```bash
+docbrain sources "How do I configure Redis?"
+docbrain sources "Why does --json print the reply byte for byte?" --file crates/docbrain-cli/src/sources.rs --json
+```
+
+No model writes or judges anything in the reply. The search still uses the fast model to
+classify and rewrite your question, as `docbrain ask` does. Any API key with the viewer role
+can call it.
+
+The text form prints one block per source: its title, its link, its edit date (or `undated`),
+its check, and the first line of its passage. A check is what DocBrain's code decided about
+the source, such as a capture's check against the code or a broken claim in a document. A
+source DocBrain didn't check says `not checked` and why: nothing is on record, the read
+failed, or the turn stopped at its time limit. After the sources come the decisions tied to
+the files you named, then one line for each of these:
+
+- Part of your question was removed before the search: a value that looked like a secret, or
+  encoded text DocBrain couldn't check. The line shows the question as it was searched.
+- Passages were left out to keep the reply within its size.
+- Your access rules hid passages from you. The line follows the server's denial setting, and
+  says nothing in silent mode.
+- A step fell back (`degraded`), or DocBrain didn't check something (`not checked`), such as
+  conflicts between sources or the live systems.
+
+**Options:**
+- `--space <SPACE>`: Only this space, within the spaces your key may read. Repeat it for more
+  spaces. It narrows the sources, not the decisions tied to your files.
+- `--file <PATH>`: A file you're about to change. The team decisions tied to it come back
+  too. Repeat it for more files. It needs a checkout whose remote DocBrain can name (the
+  branch's upstream remote, `origin`, or `upstream`). Otherwise the command stops and sends
+  nothing.
+- `--top-k <N>`: The most sources returned. The server caps it at its own `top_k`.
+- `--json`: Print the server's reply exactly as it was sent, in the open `docbrain-sources`
+  format, version 1. The schema is [`docs/schemas/sources.v1.json`](schemas/sources.v1.json).
+- `--api-key <key>`: Override the stored API key.
+
+When the server returns an error, for example HTTP 503 when its search is down, the command
+exits with the status and the server's message, and prints nothing on stdout. A script never
+reads an error as an empty list.
+
+---
+
 ### `docbrain thumbsup [episode-id]`
 
 Mark the last answer (or a specific episode) as helpful.

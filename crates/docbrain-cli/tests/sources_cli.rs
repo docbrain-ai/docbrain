@@ -11,7 +11,9 @@
 //! fails `sends_the_question_the_key_and_the_cli_caller`; `CliFileNoRemotes` fails
 //! `file_sends_the_checkouts_remotes_and_paths_from_the_top`; `CliErrorAsEmpty` fails
 //! `a_server_error_is_an_error_never_an_empty_list`; `CliTextNoAccess` fails
-//! `the_text_form_says_a_denial_with_its_referral_unless_silent`.
+//! `the_text_form_says_a_denial_with_its_referral_unless_silent`. Kit `mutants-p2b`: `CliPartialNeedsASource` fails
+//! `the_text_form_says_a_partial_denial_with_no_source_shown`; `CliRemovalUnsaid` and `CliRemovalPerMark` fail
+//! `the_text_form_says_once_when_part_of_the_question_was_removed`.
 
 mod common;
 #[path = "common/knowledge_repo.rs"]
@@ -366,4 +368,50 @@ fn the_text_form_says_a_denial_with_its_referral_unless_silent() {
     assert!(partial.ends_with("\n\nSome related content was filtered based on your permissions and isn't shown.\n"), "{partial}");
     let partial = text_of(denied("silent", false));
     assert_eq!(partial, "1. T\n   L\n   undated · not checked: none on record\n   a line\n", "{partial}");
+}
+
+/// Slice B, the first Medium filed on #1201's slice A: the access filter hid some hits and the rest fell under the
+/// floor, so the server sends `fully_denied: false` with no source. The text still says what the filter hid, after why
+/// no source is shown, as Ask adds its footer whether or not a source is left (`apply_acl_answer_guard`). Silent mode
+/// still says nothing of it. Mutant: the line said only beside a source (`CliPartialNeedsASource`).
+#[test]
+fn the_text_form_says_a_partial_denial_with_no_source_shown() {
+    let none = |mode: &str| {
+        let mut v: Value = serde_json::from_str(&denied(mode, false)).expect("a reply");
+        v["found"] = json!("none");
+        v["sources"] = json!([]);
+        v["cutoff"]["below_floor"] = json!(2);
+        text_of(v.to_string())
+    };
+    assert_eq!(
+        none("disclosed"),
+        format!("No source found above the floor (2 below it).\n\nFiltered 4 more passages based on your permissions. Contact {REFERRAL} for access.\n")
+    );
+    assert_eq!(
+        none("disclosed_no_count"),
+        "No source found above the floor (2 below it).\n\nSome related content was filtered based on your permissions and isn't shown.\n"
+    );
+    assert_eq!(none("silent"), "No source found above the floor (2 below it).\n");
+}
+
+/// Slice B, the second Medium filed on #1201's slice A: the screen removed part of the question before the search,
+/// and the only place that shows is `question`, which the text form never printed. One line says so and shows the
+/// question as searched, marks and all, however many marks it holds; a question with no mark, or none echoed (a
+/// paused asker), adds nothing. Mutants: the line left out (`CliRemovalUnsaid`); one line per mark
+/// (`CliRemovalPerMark`).
+#[test]
+fn the_text_form_says_once_when_part_of_the_question_was_removed() {
+    let with_question = |q: Value| {
+        let mut v: Value = serde_json::from_str(&reply("none", json!([]), 0, Value::Null, Value::Null, json!({"not_checked": "no_files_named"})))
+            .expect("a reply");
+        v["question"] = q;
+        text_of(v.to_string())
+    };
+    let searched = "why does [removed: access_token] fail on the runner and [removed: password] on the worker";
+    assert_eq!(
+        with_question(json!(searched)),
+        format!("No source found above the floor (3 below it).\n\nPart of your question was removed before the search, so it was searched as: {searched}\n")
+    );
+    assert_eq!(with_question(json!("why does the runner fail")), "No source found above the floor (3 below it).\n");
+    assert_eq!(with_question(Value::Null), "No source found above the floor (3 below it).\n");
 }

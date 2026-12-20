@@ -85,8 +85,8 @@ pub(crate) async fn run(
 }
 
 /// The text form: one block per source (title, link, edit date, check, first passage line), the decisions tied to the
-/// files, then one line each for what was left out, degraded or not checked. Never an empty output: nothing found
-/// says why.
+/// files, then one line each for a removed part of the question and for what was left out, hidden, degraded or not
+/// checked. Never an empty output: nothing found says why.
 fn render(reply: &Value) -> String {
     let mut sections = Vec::new();
     let sources = reply["sources"].as_array().map(Vec::as_slice).unwrap_or_default();
@@ -99,10 +99,15 @@ fn render(reply: &Value) -> String {
         sections.push(d);
     }
     let mut notes = Vec::new();
+    if let Some(line) = removal_line(&reply["question"]) {
+        notes.push(line);
+    }
     if let Some(more) = reply["more"].as_u64().filter(|n| *n > 0) {
         notes.push(format!("{more} more passages left out to keep the reply within its size."));
     }
-    if let Some(line) = partial_denial(&reply["access"]).filter(|_| !sources.is_empty()) {
+    // With no source shown too: some hits were hidden and the rest fell under the floor. Ask adds its footer there
+    // as well (`apply_acl_answer_guard`).
+    if let Some(line) = partial_denial(&reply["access"]) {
         notes.push(line);
     }
     if let Some(stage) = reply["stopped_at"].as_str().filter(|_| !sources.is_empty()) {
@@ -121,6 +126,16 @@ fn render(reply: &Value) -> String {
         sections.push(notes.join("\n"));
     }
     format!("{}\n", sections.join("\n\n"))
+}
+
+/// The screen's mark for a removed value (`[removed: <kind>]`): every removal leaves one in the question as searched.
+const REMOVED_MARK: &str = "[removed: ";
+
+/// One line when the screen removed part of the question before the search, with the question as searched, so a
+/// person sees what was searched for, as Ask's removal line tells the asker. One line however many marks it holds.
+fn removal_line(question: &Value) -> Option<String> {
+    let searched = question.as_str().filter(|q| q.contains(REMOVED_MARK))?.replace(['\r', '\n'], " ");
+    Some(format!("Part of your question was removed before the search, so it was searched as: {searched}"))
 }
 
 /// Why there is no source: nothing above the floor, a refused question, or a turn that stopped first.
