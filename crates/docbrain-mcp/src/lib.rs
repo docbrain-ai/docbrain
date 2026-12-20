@@ -527,9 +527,23 @@ impl<B: Backend> McpServer<B> {
     }
 
     /// The tools, as `tools/list` answers them over HTTP (deterministic order). Every version the HTTP door serves
-    /// is 2025-06-18 or later, so `outputSchema` stays; the stdio door drops it for an older host.
+    /// is 2025-06-18 or later, so `outputSchema` stays; the stdio door drops it for an older host. With no checkout (the
+    /// server's own door) `docbrain_sources` lists no `file_paths`: the sources call takes files only with a
+    /// repository to look them up in, and that door has none, so every such call would fail. The stdio list is not
+    /// changed: there, a call with `file_paths` outside a checkout says why and sends nothing.
     pub fn tools_list(&self) -> Value {
-        self.handle_tools_list()
+        let mut list = self.handle_tools_list();
+        if self.checkout.is_empty()
+            && let Some(tool) = list["tools"]
+                .as_array_mut()
+                .and_then(|tools| tools.iter_mut().find(|t| t["name"] == "docbrain_sources"))
+        {
+            if let Some(inputs) = tool["inputSchema"]["properties"].as_object_mut() {
+                inputs.remove("file_paths");
+            }
+            tool["description"] = json!(SOURCES_DESCRIPTION.replace(SOURCES_FILES_SENTENCE, ""));
+        }
+        list
     }
 
     /// Run one tool. `Err` only for an unknown tool name (a protocol error); any other failure is
@@ -1543,7 +1557,9 @@ impl<B: Backend> McpServer<B> {
             .ok_or_else(|| String::from("Missing 'question' parameter"))?;
         let mut body = json!({ "question": question });
         match args.get("spaces") {
+            // An empty list narrows nothing, as the CLI's: the route reads `spaces: []` as a scope that names no space.
             None | Some(Value::Null) => {}
+            Some(Value::Array(spaces)) if spaces.is_empty() => {}
             Some(Value::Array(spaces)) if spaces.iter().all(Value::is_string) => body["spaces"] = json!(spaces),
             Some(_) => return Err(String::from("'spaces' must be a list of space keys")),
         }
@@ -1892,6 +1908,10 @@ const START_NEW_CONVERSATION: &str = "start a new conversation: omit session_id"
 /// `docbrain_sources`' description (#1201, piece 1's L4 and M11): which tool is for what, in plain words, and the files
 /// to pass.
 const SOURCES_DESCRIPTION: &str = "For an agent that reads and checks the sources itself: what DocBrain holds on a question, ranked, with each source's link and passages and the facts DocBrain's code decides about it: its edit date, whether DocBrain's copy is behind the page, a capture's check against the code, and any broken claim in it. A fact that was not checked says why. No written answer and no model judgement. Before changing code, pass the files you are about to change as file_paths: the team decisions tied to them come back too. For a written answer, call docbrain_ask.";
+
+/// The sentence of [`SOURCES_DESCRIPTION`] that asks for `file_paths`, left out where the tool lists none.
+const SOURCES_FILES_SENTENCE: &str =
+    " Before changing code, pass the files you are about to change as file_paths: the team decisions tied to them come back too.";
 
 /// `docbrain_sources`' `outputSchema` (MCP 2025-06-18): the object's name and version and the fields version 1 always
 /// carries (`docs/schemas/sources.v1.json` is the full schema). Open, never `additionalProperties: false`: version 1

@@ -102,6 +102,9 @@ fn render(reply: &Value) -> String {
     if let Some(more) = reply["more"].as_u64().filter(|n| *n > 0) {
         notes.push(format!("{more} more passages left out to keep the reply within its size."));
     }
+    if let Some(line) = partial_denial(&reply["access"]).filter(|_| !sources.is_empty()) {
+        notes.push(line);
+    }
     if let Some(stage) = reply["stopped_at"].as_str().filter(|_| !sources.is_empty()) {
         notes.push(format!("The turn stopped at {stage}: what it had is shown."));
     }
@@ -128,11 +131,64 @@ fn nothing_found(reply: &Value) -> String {
             (None, Some(stage)) => format!("Not searched: the turn stopped at {stage}."),
             (None, None) => "Not searched.".to_owned(),
         },
-        _ => match reply["cutoff"]["below_floor"].as_u64().filter(|n| *n > 0) {
-            Some(n) => format!("No source found above the floor ({n} below it)."),
-            None => "No source found above the floor.".to_owned(),
+        _ => match (full_denial(&reply["access"]), reply["cutoff"]["below_floor"].as_u64().filter(|n| *n > 0)) {
+            (Some(line), _) => line,
+            (None, Some(n)) => format!("No source found above the floor ({n} below it)."),
+            (None, None) => "No source found above the floor.".to_owned(),
         },
     }
+}
+
+/// RFC-002's `access`, said as Ask says it (`apply_acl_answer_guard` and its default messages): when the access filter
+/// hid every hit, a disclosed mode says so, with the count in `disclosed` and the operator's referral. `silent`, and a
+/// mode this client does not know, say nothing: there, that restricted content exists is itself not disclosed.
+fn full_denial(access: &Value) -> Option<String> {
+    if access["fully_denied"].as_bool() != Some(true) {
+        return None;
+    }
+    let said = match access["mode"].as_str() {
+        Some("disclosed") => match access["denied_count"].as_u64().filter(|n| *n > 0) {
+            Some(n) => format!("Filtered {n} related passages based on your permissions, so no source is shown."),
+            None => "Filtered related passages based on your permissions, so no source is shown.".to_owned(),
+        },
+        Some("disclosed_no_count") => {
+            "No source is shown: related material may exist but is restricted by your team's permissions.".to_owned()
+        }
+        _ => return None,
+    };
+    Some(match referral(access) {
+        Some(who) => format!("{said} Contact {who} if you believe you should have access."),
+        None => said,
+    })
+}
+
+/// Ask's footer when the access filter hid some hits and kept others: the count and referral in `disclosed`, a line
+/// with neither in `disclosed_no_count`, nothing in `silent` or a mode this client does not know.
+fn partial_denial(access: &Value) -> Option<String> {
+    if access["filter_applied"].as_bool() != Some(true) || access["fully_denied"].as_bool() == Some(true) {
+        return None;
+    }
+    match access["mode"].as_str() {
+        Some("disclosed") => {
+            let said = match access["denied_count"].as_u64().filter(|n| *n > 0) {
+                Some(n) => format!("Filtered {n} more passages based on your permissions."),
+                None => "Filtered more passages based on your permissions.".to_owned(),
+            };
+            Some(match referral(access) {
+                Some(who) => format!("{said} Contact {who} for access."),
+                None => said,
+            })
+        }
+        Some("disclosed_no_count") => {
+            Some("Some related content was filtered based on your permissions and isn't shown.".to_owned())
+        }
+        _ => None,
+    }
+}
+
+/// The operator's referral, when the server sent one with text on it.
+fn referral(access: &Value) -> Option<&str> {
+    access["referral"].as_str().map(str::trim).filter(|r| !r.is_empty())
 }
 
 /// One block per source: its passages share a rank, so the first passage of each rank speaks for the source.

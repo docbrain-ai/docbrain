@@ -10,7 +10,8 @@
 //! Mutants (kit `mutants-p2a`): `CliReserialises` fails `json_prints_the_servers_body_byte_for_byte`; `CliNoCaller`
 //! fails `sends_the_question_the_key_and_the_cli_caller`; `CliFileNoRemotes` fails
 //! `file_sends_the_checkouts_remotes_and_paths_from_the_top`; `CliErrorAsEmpty` fails
-//! `a_server_error_is_an_error_never_an_empty_list`.
+//! `a_server_error_is_an_error_never_an_empty_list`; `CliTextNoAccess` fails
+//! `the_text_form_says_a_denial_with_its_referral_unless_silent`.
 
 mod common;
 #[path = "common/knowledge_repo.rs"]
@@ -322,4 +323,47 @@ fn a_long_first_line_is_cut_on_a_character() {
     let line = text.lines().nth(3).expect("the passage line");
     assert_eq!(line, format!("   {}…", "é".repeat(200)), "{text}");
     assert_eq!(text.lines().nth(2), Some("   undated · A claim in it is broken"));
+}
+
+/// A version 1 reply whose access filter fired, as RFC-002's `access` object: `fully_denied` with no source, or a
+/// partial denial with one.
+fn denied(mode: &str, fully: bool) -> String {
+    let one = json!([{"rank": 1, "id": "ENG-1", "document_id": "ENG-1", "kind": "document", "title": "T", "link": "L",
+        "space": "ENG", "source_type": "confluence", "heading": null, "position": 0, "content": "a line", "edited": "undated", "copy": "current",
+        "check": {"state": "not_checked", "why": "none_on_record"}, "stale_claims": []}]);
+    let (found, sources) = if fully { ("none", json!([])) } else { ("some", one) };
+    let mut v: Value = serde_json::from_str(&reply(found, sources, 0, Value::Null, Value::Null, json!({"not_checked": "no_files_named"})))
+        .expect("a reply");
+    v["cutoff"]["below_floor"] = json!(0);
+    let count = if mode == "disclosed" { 4 } else { 0 };
+    v["access"] = json!({"mode": mode, "filter_applied": true, "fully_denied": fully, "denied_count": count, "referral": REFERRAL});
+    v.to_string()
+}
+
+const REFERRAL: &str = "the access desk at https://access.example.invalid/request";
+
+/// Fix round 1, item 2, as Ask says a denial (RFC-002, `apply_acl_answer_guard` and its default messages): when the
+/// access filter hid every hit, a disclosed mode says so with the operator's referral instead of "No source found";
+/// a partial denial adds Ask's footer line. Silent mode says nothing of it: there, that restricted content exists is
+/// itself not disclosed, though the server still sends the referral.
+#[test]
+fn the_text_form_says_a_denial_with_its_referral_unless_silent() {
+    assert_eq!(
+        text_of(denied("disclosed", true)),
+        format!("Filtered 4 related passages based on your permissions, so no source is shown. Contact {REFERRAL} if you believe you should have access.\n")
+    );
+    assert_eq!(
+        text_of(denied("disclosed_no_count", true)),
+        format!("No source is shown: related material may exist but is restricted by your team's permissions. Contact {REFERRAL} if you believe you should have access.\n")
+    );
+    let silent = text_of(denied("silent", true));
+    assert_eq!(silent, "No source found above the floor.\n");
+    assert!(!silent.contains(REFERRAL), "{silent}");
+
+    let partial = text_of(denied("disclosed", false));
+    assert!(partial.ends_with(&format!("\n\nFiltered 4 more passages based on your permissions. Contact {REFERRAL} for access.\n")), "{partial}");
+    let partial = text_of(denied("disclosed_no_count", false));
+    assert!(partial.ends_with("\n\nSome related content was filtered based on your permissions and isn't shown.\n"), "{partial}");
+    let partial = text_of(denied("silent", false));
+    assert_eq!(partial, "1. T\n   L\n   undated · not checked: none on record\n   a line\n", "{partial}");
 }
