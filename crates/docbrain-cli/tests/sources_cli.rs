@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: MIT
+//! #1201 (R786-29): `docbrain sources "<question>" [--space S]... [--file PATH]... [--top-k N] [--json]` asks the
+//! sources call, `POST /api/v1/sources`, with `X-DocBrain-Caller: cli` (change note §5 "CLI", §7 "MCP and CLI").
+//! `--json` prints the server's body byte for byte: never decoded into a struct and written again, which drops a field
+//! this client does not know (review §A1, the `ask --json` drop). `--file` sends the checkout's cleaned remotes in T9's
+//! order and each path from the work tree's top, as `context` does. Without `--json`: one block per source (title,
+//! link, edit date, check, first passage line), then the degraded and not-checked lines. A server error is an error,
+//! never an empty list. Real git repositories and a fake server; all values are synthetic.
+//!
+//! Mutants (kit `mutants-p2a`): `CliReserialises` fails `json_prints_the_servers_body_byte_for_byte`; `CliNoCaller`
+//! fails `sends_the_question_the_key_and_the_cli_caller`; `CliFileNoRemotes` fails
+//! `file_sends_the_checkouts_remotes_and_paths_from_the_top`; `CliErrorAsEmpty` fails
+//! `a_server_error_is_an_error_never_an_empty_list`.
+
+mod common;
+#[path = "common/knowledge_repo.rs"]
+mod knowledge_repo;
+
+use std::io::Write;
+use std::net::TcpListener;
+use std::path::Path;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
+
+use knowledge_repo::{Out, Repo};
+use serde_json::{Value, json};
+
+const ROUTE: &str = "/api/v1/sources";
+const KEY: &str = "db_synthetic_key";
+const TOKEN: &str = "synthetic-remote-token-7f3a";
+
+/// A version 1 reply as a server sends it, with what a re-serialisation would change: `version` before `format`, two
+/// spaces and a line break between fields, a field this client does not know (added later within version 1), and no
+/// trailing newline. One source in two passages, then a capture whose passage opens with blank lines.
+const BODY: &str = "{\"version\":1,  \"format\":\"docbrain-sources\",\n \"zz_added_later\":{\"b\":2,\"a\":1},\
+\"question\":\"how does the payment worker retry\",\"refused\":null,\"found\":\"some\",\
+\"live_state\":{\"decided\":true,\"about_live_state\":false,\"note\":null},\
+\"sources\":[\
+{\"rank\":1,\"id\":\"ENG-1\",\"document_id\":\"ENG-1\",\"kind\":\"document\",\"title\":\"Payment worker retries\",\
+\"link\":\"https://wiki.example.invalid/ENG-1\",\"space\":\"ENG\",\"source_type\":\"confluence\",\"heading\":\"Retries\",\
+\"position\":0,\"content\":\"Three attempts, then the dead-letter queue.\\nThe budget resets hourly.\",\"edited\":\"2026-11-02\",\
+\"copy\":\"current\",\"check\":{\"state\":\"not_checked\",\"why\":\"none_on_record\"},\"stale_claims\":[]},\
+{\"rank\":1,\"id\":\"ENG-1\",\"document_id\":\"ENG-1\",\"kind\":\"document\",\"title\":\"Payment worker retries\",\
+\"link\":\"https://wiki.example.invalid/ENG-1\",\"space\":\"ENG\",\"source_type\":\"confluence\",\"heading\":\"Backoff\",\
+\"position\":1,\"content\":\"Backoff doubles each time.\",\"edited\":\"2026-11-02\",\
+\"copy\":\"current\",\"check\":{\"state\":\"not_checked\",\"why\":\"none_on_record\"},\"stale_claims\":[]},\
+{\"rank\":2,\"id\":\"fragment:0b9c3f5e-6a1d-4d8e-9f2a-3c4b5d6e7f80\",\"document_id\":\"fragment:0b9c3f5e-6a1d-4d8e-9f2a-3c4b5d6e7f80\",\
+\"kind\":\"capture\",\"title\":\"Keep the retry budget at three\",\
+\"link\":\"https://docbrain.example.invalid/captures/0b9c3f5e-6a1d-4d8e-9f2a-3c4b5d6e7f80\",\"space\":\"ENG\",\
+\"source_type\":\"fragment\",\"heading\":null,\"position\":0,\
+\"content\":\"\\n\\n  We keep three attempts because the provider rate-limits.\",\"edited\":\"undated\",\
+\"copy\":{\"not_checked\":\"read_failed\"},\"check\":{\"state\":\"code_changed\",\"label\":\"Code changed since it was checked\"},\
+\"stale_claims\":[0]}],\
+\"cutoff\":{\"top_k\":5,\"below_floor\":2,\"beyond_top_k\":0},\"left_out\":{\"deleted\":0},\"more\":0,\
+\"stale_claims\":[{\"expression\":\"src/retry.rs\",\"asserted\":\"3\",\"current\":\"5\",\"basis\":\"a commit\",\"note\":\"changed\"}],\
+\"decisions\":{\"not_checked\":\"no_files_named\"},\"access\":null,\
+\"degraded\":[{\"stage\":\"rewrite\",\"detail\":\"the rewrite model failed; the question was searched as asked\",\"severity\":\"degraded\"}],\
+\"not_checked\":[{\"what\":\"conflicts between sources\",\"why\":\"no code decides one yet\"}],\"stopped_at\":null}";
+
+/// What the text form prints for [`BODY`]: one block per source (the second passage of the first is not a block of
+/// its own), each with its first non-blank passage line, then the degraded and not-checked lines.
+const TEXT: &str = "1. Payment worker retries
+   https://wiki.example.invalid/ENG-1
+   edited 2026-11-02 · not checked: none on record
+   Three attempts, then the dead-letter queue.
+
+2. Keep the retry budget at three
+   https://docbrain.example.invalid/captures/0b9c3f5e-6a1d-4d8e-9f2a-3c4b5d6e7f80
+   undated · Code changed since it was checked
+   We keep three attempts because the provider rate-limits.
+
+degraded: rewrite: the rewrite model failed; the question was searched as asked
+not checked: conflicts between sources: no code decides one yet
+";
+
+/// A fake DocBrain: it records every request and answers `POST /api/v1/sources` with `status` and `body`; any other
+/// request is a 404. The record is sent before the answer.
+fn fake(status: &'static str, body: String) -> (String, Receiver<String>) {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        for stream in l.incoming() {
+            let Ok(mut s) = stream else { break };
+            s.set_read_timeout(Some(Duration::from_secs(5))).ok();
+            let request = common::read_request(&mut s);
+            let ours = request.lines().next().unwrap_or_default() == format!("POST {ROUTE} HTTP/1.1");
+            let (status, body) = if ours { (status, body.clone()) } else { ("404 Not Found", String::new()) };
+            let _ = tx.send(request);
+            let answer = format!(
+                "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = s.write_all(answer.as_bytes());
+        }
+    });
+    (url, rx)
+}
+
+/// `docbrain sources <args>` in `cwd`, signed in to `url` by the environment.
+fn sources(r: &Repo, cwd: &Path, url: &str, args: &[&str]) -> Out {
+    r.run_with(cwd, &[("DOCBRAIN_SERVER_URL", url), ("DOCBRAIN_API_KEY", KEY)], None, &[&["sources"][..], args].concat())
+}
+
+fn ok(out: Out) -> Out {
+    assert_eq!((out.code, out.stderr.as_str()), (0, ""), "{out:?}");
+    out
+}
+
+fn body_of(request: &str) -> Value {
+    serde_json::from_str(request.split("\r\n\r\n").nth(1).expect("a body").trim()).expect("a JSON body")
+}
+
+fn only(rx: &Receiver<String>) -> String {
+    let all: Vec<String> = rx.try_iter().collect();
+    assert_eq!(all.len(), 1, "one request: {all:?}");
+    all.into_iter().next().unwrap_or_default()
+}
+
+/// §5, review §A1: `--json` prints the server's body exactly as sent: field order, whitespace and a field this client
+/// does not know all survive, and nothing else reaches stdout.
+#[test]
+fn json_prints_the_servers_body_byte_for_byte() {
+    let r = Repo::new();
+    let (url, _rx) = fake("200 OK", BODY.to_owned());
+    let out = ok(sources(&r, r.dir(), &url, &["how does the payment worker retry", "--json"]));
+    assert_eq!(out.stdout, BODY, "the body, byte for byte");
+}
+
+/// The request: `POST /api/v1/sources` with the key as a bearer, `X-DocBrain-Caller: cli`, and the question, the
+/// spaces and `top_k` as given; no `files` when no file is named.
+#[test]
+fn sends_the_question_the_key_and_the_cli_caller() {
+    let r = Repo::new();
+    let (url, rx) = fake("200 OK", BODY.to_owned());
+    ok(sources(&r, r.dir(), &url, &["retry budget", "--space", "ENG", "--space", "OPS", "--top-k", "3", "--json"]));
+    let request = only(&rx);
+    assert_eq!(request.lines().next(), Some(format!("POST {ROUTE} HTTP/1.1").as_str()), "{request}");
+    let head = request.split("\r\n\r\n").next().unwrap_or_default().to_ascii_lowercase();
+    assert!(head.lines().any(|l| l == "x-docbrain-caller: cli"), "the CLI names its surface: {head}");
+    assert!(head.lines().any(|l| l == format!("authorization: bearer {KEY}")), "{head}");
+    assert_eq!(body_of(&request), json!({"question": "retry budget", "spaces": ["ENG", "OPS"], "top_k": 3}));
+
+    let (url, rx) = fake("200 OK", BODY.to_owned());
+    ok(sources(&r, r.dir(), &url, &["retry budget", "--json"]));
+    assert_eq!(body_of(&only(&rx)), json!({"question": "retry budget"}), "nothing but the question");
+}
+
+/// A checkout whose `origin` is the person's fork (a token in its URL), whose `upstream` is the project, and whose
+/// branch tracks a third remote.
+fn checkout() -> Repo {
+    let r = Repo::new();
+    r.write("charts/api/values.yaml", "replicaCount: 2\n");
+    r.commit("first");
+    r.git(&["remote", "add", "origin", &format!("https://x-token:{TOKEN}@github.com/Someone/App.git")]);
+    r.git(&["remote", "add", "upstream", "git@github.com:Acme/App.git"]);
+    r.git(&["remote", "add", "mirror", "https://gitlab.com/g/sub/p.git"]);
+    r.git(&["config", "branch.main.remote", "mirror"]);
+    r
+}
+
+/// T9, as `context`: `--file` sends the checkout's cleaned remotes in T9's order and each path from the work tree's
+/// top, whatever directory the command runs in; a remote's credentials reach no request.
+#[test]
+fn file_sends_the_checkouts_remotes_and_paths_from_the_top() {
+    let r = checkout();
+    let (url, rx) = fake("200 OK", BODY.to_owned());
+    ok(sources(&r, &r.dir().join("charts"), &url, &["retry budget", "--file", "api/values.yaml", "--file", "../README.md", "--json"]));
+    let request = only(&rx);
+    assert!(!request.contains(TOKEN), "a remote's credentials reached the server");
+    let files = body_of(&request)["files"].clone();
+    assert_eq!(
+        files,
+        json!({"repositories": ["gitlab:g/sub/p", "github:someone/app", "github:acme/app"],
+               "paths": ["charts/api/values.yaml", "README.md"]}),
+        "T9's order, paths from the top"
+    );
+}
+
+/// `--file` names files of a repository; where there is none to name (no checkout, or no remote DocBrain can name),
+/// the command says why and sends nothing, never the question with the files dropped in silence.
+#[test]
+fn file_without_a_repository_to_name_is_refused_and_nothing_is_sent() {
+    let bare = Repo::new();
+    let (url, rx) = fake("200 OK", BODY.to_owned());
+    let out = sources(&bare, bare.dir(), &url, &["retry budget", "--file", "a.rs"]);
+    assert_ne!(out.code, 0, "{out:?}");
+    assert!(out.stderr.contains("--file"), "{out:?}");
+    assert!(out.stdout.is_empty(), "{out:?}");
+    assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "a request was sent");
+
+    let r = checkout();
+    for (path, says) in [("", "empty path"), ("/etc/hosts", "outside the repository"), ("../../x.rs", "outside the repository")] {
+        let out = sources(&r, r.dir(), &url, &["retry budget", "--file", path]);
+        assert_ne!(out.code, 0, "{path:?}: {out:?}");
+        assert!(out.stderr.contains(says), "{path:?}: {out:?}");
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "{path:?}: a request was sent");
+    }
+
+    let outside = tempfile::tempdir().unwrap();
+    let out = sources(&bare, outside.path(), &url, &["retry budget", "--file", "a.rs"]);
+    assert_ne!(out.code, 0, "{out:?}");
+    assert!(out.stderr.contains("--file"), "{out:?}");
+    assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "a request was sent");
+}
+
+/// H3: a dead search (503), a refusal (400) and a missing route (an older server) each end the command with the
+/// status and the server's words; stdout stays empty, in both forms, so no script reads an empty list.
+#[test]
+fn a_server_error_is_an_error_never_an_empty_list() {
+    let r = Repo::new();
+    for (status, body) in [
+        ("503 Service Unavailable", "Search is temporarily unavailable, so nothing was searched. Please try again in a moment."),
+        ("400 Bad Request", "top_k must be at least 1"),
+    ] {
+        for json in [true, false] {
+            let (url, _rx) = fake(status, body.to_owned());
+            let args: &[&str] = if json { &["retry budget", "--json"] } else { &["retry budget"] };
+            let out = sources(&r, r.dir(), &url, args);
+            assert_ne!(out.code, 0, "{status} json={json}: {out:?}");
+            assert!(out.stdout.is_empty(), "{status} json={json}: {out:?}");
+            assert!(out.stderr.contains(&status[..3]) && out.stderr.contains(body), "{status} json={json}: {out:?}");
+        }
+    }
+    let r = Repo::new();
+    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let out = sources(&r, r.dir(), &url, &["retry budget", "--json"]);
+    assert_ne!(out.code, 0, "{out:?}");
+    assert!(out.stdout.is_empty(), "{out:?}");
+}
+
+/// No key: the command says how to sign in and sends nothing.
+#[test]
+fn without_a_key_it_says_how_to_sign_in() {
+    let r = Repo::new();
+    let (url, rx) = fake("200 OK", BODY.to_owned());
+    let out = r.run_with(r.dir(), &[("DOCBRAIN_SERVER_URL", url.as_str())], None, &["sources", "retry budget"]);
+    assert_ne!(out.code, 0, "{out:?}");
+    assert!(out.stderr.contains("docbrain login"), "{out:?}");
+    assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "a request was sent without a key");
+}
+
+/// M10, the text form: one block per source, the degraded and not-checked lines after them.
+#[test]
+fn the_text_form_shows_one_block_per_source_then_what_was_degraded_and_not_checked() {
+    let r = Repo::new();
+    let (url, _rx) = fake("200 OK", BODY.to_owned());
+    let out = ok(sources(&r, r.dir(), &url, &["how does the payment worker retry"]));
+    assert_eq!(out.stdout, TEXT);
+}
+
+/// A version 1 reply with `sources`, `found`, `refused`, `stopped_at`, `more`, `decisions` and `degraded` set as given.
+fn reply(found: &str, sources: Value, more: u64, refused: Value, stopped_at: Value, decisions: Value) -> String {
+    json!({"format": "docbrain-sources", "version": 1, "question": "q", "refused": refused, "found": found,
+           "live_state": {"decided": true, "about_live_state": false, "note": null}, "sources": sources,
+           "cutoff": {"top_k": 5, "below_floor": 3, "beyond_top_k": 0}, "left_out": {"deleted": 0}, "more": more,
+           "stale_claims": [], "decisions": decisions, "access": null, "degraded": [], "not_checked": [],
+           "stopped_at": stopped_at})
+    .to_string()
+}
+
+fn text_of(body: String) -> String {
+    let r = Repo::new();
+    let (url, _rx) = fake("200 OK", body);
+    ok(sources(&r, r.dir(), &url, &["q"])).stdout
+}
+
+/// The text form never reads as an empty list: nothing found says so, with how many were below the floor; a refused
+/// question names the gate; a cut turn names where it stopped; passages left for the size are counted.
+#[test]
+fn the_text_form_says_why_there_is_nothing_and_what_was_left_out() {
+    let none = text_of(reply("none", json!([]), 0, Value::Null, Value::Null, json!({"not_checked": "no_files_named"})));
+    assert_eq!(none, "No source found above the floor (3 below it).\n");
+
+    let refused = text_of(reply("not_searched", json!([]), 0, json!({"gate": "instruction", "rule": "r"}), Value::Null, json!({"not_checked": "refused"})));
+    assert_eq!(refused, "Not searched: the question was refused (instruction).\n");
+
+    let stopped = text_of(reply("not_searched", json!([]), 0, Value::Null, json!("understanding the question"), json!({"not_checked": "no_files_named"})));
+    assert_eq!(stopped, "Not searched: the turn stopped at understanding the question.\n");
+
+    let one = json!([{"rank": 1, "id": "ENG-1", "document_id": "ENG-1", "kind": "document", "title": "T", "link": "https://wiki.example.invalid/ENG-1",
+        "space": "ENG", "source_type": "confluence", "heading": null, "position": 0, "content": "a line", "edited": "2026-11-02", "copy": "current",
+        "check": {"state": "not_checked", "why": "stopped_at_turn_limit"}, "stale_claims": []}]);
+    let cut = text_of(reply("some", one.clone(), 4, Value::Null, json!("reading each source's facts"), json!({"not_checked": "read_failed"})));
+    assert_eq!(
+        cut,
+        "1. T\n   https://wiki.example.invalid/ENG-1\n   edited 2026-11-02 · not checked: stopped at the turn limit\n   a line\n\n\
+         4 more passages left out to keep the reply within its size.\n\
+         The turn stopped at reading each source's facts: what it had is shown.\n\
+         Decisions tied to the files: not checked (read_failed).\n"
+    );
+}
+
+/// The decisions tied to the files named, when `--file` was given: one line each, and the ones not listed counted.
+#[test]
+fn the_text_form_lists_the_decisions_tied_to_the_files() {
+    let decision = json!({"id": "0b9c3f5e-6a1d-4d8e-9f2a-3c4b5d6e7f80", "capture_type": "decision", "summary": "Keep the retry budget at three",
+        "words": "w", "author": "Ana", "date": "2026-11-02T00:00:00Z", "link": "https://docbrain.example.invalid/captures/1", "source_link": null,
+        "control": "tracked", "status": "code still there", "checked_at": null, "group": "still_there", "flagged": false, "warnings": []});
+    let decisions = json!({"repository": "github:acme/app", "paths": ["src/retry.rs"], "compare_version": 1, "count": 3,
+        "items": [decision], "more": 2, "limited_hidden": false, "limited_line": null});
+    let text = text_of(reply("none", json!([]), 0, Value::Null, Value::Null, decisions));
+    assert_eq!(
+        text,
+        "No source found above the floor (3 below it).\n\n\
+         Decisions tied to the files in github:acme/app (3):\n\
+         - decision: Keep the retry budget at three (code still there) https://docbrain.example.invalid/captures/1\n\
+         - and 2 more\n"
+    );
+}
+
+/// A first passage line longer than the cap is cut on a character, never inside one, and says it was cut.
+#[test]
+fn a_long_first_line_is_cut_on_a_character() {
+    let long = "é".repeat(500);
+    let one = json!([{"rank": 1, "id": "ENG-1", "document_id": "ENG-1", "kind": "document", "title": "T", "link": "L",
+        "space": "ENG", "source_type": "confluence", "heading": null, "position": 0, "content": long, "edited": "undated", "copy": "current",
+        "check": {"state": "broken", "label": "A claim in it is broken"}, "stale_claims": []}]);
+    let text = text_of(reply("some", one, 0, Value::Null, Value::Null, json!({"not_checked": "no_files_named"})));
+    let line = text.lines().nth(3).expect("the passage line");
+    assert_eq!(line, format!("   {}…", "é".repeat(200)), "{text}");
+    assert_eq!(text.lines().nth(2), Some("   undated · A claim in it is broken"));
+}
