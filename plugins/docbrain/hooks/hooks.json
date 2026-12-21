@@ -1,10 +1,10 @@
 {
-  "description": "On each file write, the decisions DocBrain holds for that file reach the agent with the write's result. Needs the docbrain CLI on PATH, signed in. It never blocks an edit.",
+  "description": "On each file write, the decisions DocBrain holds for that file reach the agent with the write's result. Needs the docbrain CLI on PATH, signed in. Without the CLI, the agent gets one line saying DocBrain didn't check. It never blocks an edit.",
   "hooks": {
     "PreToolUse": [
       {
         "matcher": "Write|Edit|MultiEdit|NotebookEdit",
-        "hooks": [{ "type": "command", "command": "docbrain context --hook claude-code", "timeout": 2 }]
+        "hooks": [{ "type": "command", "command": "if command -v docbrain >/dev/null 2>&1; then docbrain context --hook claude-code; else cat >/dev/null; printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"DocBrain not checked: the docbrain CLI is not installed\"}}'; fi", "timeout": 2 }]
       }
     ]
   }

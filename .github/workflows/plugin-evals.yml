@@ -29,6 +29,8 @@ jobs:
         run: npm install -g @anthropic-ai/claude-code@2.1.312 --registry=https://registry.npmjs.org/
       - name: Validate
         run: claude plugin validate plugins/docbrain --profile directory --strict
+      - name: The hook with and without the CLI
+        run: sh plugin-evals/docbrain/hook-test.sh
       - name: Put the plugin and its suite in one folder
         run: |
           mkdir "$RUNNER_TEMP/docbrain-plugin"
@@ -37,6 +39,7 @@ jobs:
           test -f "$RUNNER_TEMP/docbrain-plugin/.mcp.json"
           test -f "$RUNNER_TEMP/docbrain-plugin/evals/commit-why/fixture.sh"
           test -x "$RUNNER_TEMP/docbrain-plugin/eval-bin/docbrain"
+          chmod -R a-w "$RUNNER_TEMP/docbrain-plugin/eval-bin"
           echo "$RUNNER_TEMP/docbrain-plugin/eval-bin" >> "$GITHUB_PATH"
       - name: Evals
         env:
