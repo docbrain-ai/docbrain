@@ -1,11 +1,15 @@
 ---
 name: docbrain-capture
-description: Capture what this conversation worked out into DocBrain, so the whole organization can find it later and DocBrain can tell when it stops being true. Use when a piece of work has produced knowledge written nowhere — a decision and its reason, a fix that took digging, a caveat, a procedure (how we deploy, rotate, roll back, get access), how a system is actually wired —, when a commit is about to be made whose reason is not in its message, or when asked to "capture this", "write this down", "document how we did that". Checks DocBrain first, drafts in the team's words with the file and the facts it rests on, shows the draft, and writes only after a yes (given before or after it is shown).
+description: Capture what this conversation worked out into DocBrain, so the whole organization can find it later and DocBrain can tell when it stops being true. Use when a piece of work has produced knowledge written nowhere (a decision and its reason, a fix that took digging, a caveat, a procedure such as how we deploy, rotate, roll back or get access, how a system is actually wired), when a commit is about to be made whose reason is not in its message, or when asked to "capture this", "write this down", "document how we did that". Checks DocBrain first, drafts in the team's words with the file and the facts it rests on, shows the draft, and writes only after a yes (given before or after it is shown).
 allowed-tools: Read
 license: MIT
 ---
 
 # Capture knowledge into DocBrain
+
+DocBrain is decision guardrails for coding agents: the decisions it holds reach the next agent that changes
+the file, with whether the facts they rest on still hold. A capture is how a decision made in this conversation
+gets there.
 
 The knowledge worth keeping is created in the middle of work and gone by Friday. This skill turns the
 moment it exists into a record a stranger can find, act on, and that DocBrain can flag the day it
@@ -26,10 +30,10 @@ person says yes; everything else is automated.
 Offer once, at a natural breakpoint, in one sentence: "Worth capturing to DocBrain: <what>?". Never
 interrupt a task to offer. Never offer twice for the same thing. If the person says no, drop it.
 
-## Step 1 — check before writing
+## Step 1: check before writing
 
 1. Call `docbrain_context` with `file_paths`, an array of the repo-relative paths the knowledge
-   concerns — always the array, even for one path; bare paths such as `deploy/ingress.yaml`, never
+   concerns: always the array, even for one path; bare paths such as `deploy/ingress.yaml`, never
    `deploy/ingress.yaml:42`. When no file is involved, call `docbrain_ask` with the question a future
    engineer would type instead; never call `docbrain_context` without paths.
 2. If DocBrain already has it: say so, cite it, and offer the delta as an update instead of a duplicate.
@@ -43,10 +47,10 @@ interrupt a task to offer. Never offer twice for the same thing. If the person s
    with `claude mcp add --transport http docbrain <your DocBrain address>/api/v1/mcp` (if DocBrain
    says app sign-in is off, ask your DocBrain admin to turn on Sign-in for apps)" and stop. Do not
    search the repository instead.
-   Captured knowledge does not live in the repository, so an absent connector looks exactly like an
-   empty knowledge base and is not one.
+   The repository's `.knowledge/` folder holds only what DocBrain already wrote there: it can't tell you
+   whether this capture exists, and it can't take a new one. Never write a capture into it by hand.
 
-## Step 2 — draft, in the team's words
+## Step 2: draft, in the team's words
 
 One capture per fact. Fill `resources/capture-template.md`; finished examples are in
 `resources/examples.md`. The rules:
@@ -71,44 +75,44 @@ One capture per fact. Fill `resources/capture-template.md`; finished examples ar
   being true: a name and its value, not a whole call. Quote a call's arguments only if the arguments are what you are
   saying. Pick two lines that would both have to change for your statement to stop being true. DocBrain warns readers only
   when both are gone, so a line that would outlive your statement keeps a wrong note quiet. If you cannot find two such
-  lines, declare none. Take none too if your statement is that something is absent, or if it rests on behaviour spread over
+  lines, declare none. Take none too if your statement is that something is absent, or if it rests on behavior spread over
   many lines: say so in the capture instead.
 - `docbrain_commit_capture` is for one moment: the person is about to commit, or asks to record why
-  a commit was made, and the reason is not in the message. The signals are the person's own words —
-  "about to commit", "before I commit", "the message will say", "record why I changed" — and when
+  a commit was made, and the reason is not in the message. The signals are the person's own words
+  ("about to commit", "before I commit", "the message will say", "record why I changed"), and when
   one is present the diff is the anchor: the intent, the files and the message go through
   `docbrain_commit_capture`, never an annotation on lines that are about to change. Send `file_paths`:
   DocBrain turns each changed file into a premise and flags the capture the day one of them moves or
-  disappears, so the file list is what keeps a commit capture checkable — without it nothing can ever
-  tell whether the reasoning still holds. Everything else — a fix, a procedure, a caveat, a fact —
+  disappears, so the file list is what keeps a commit capture checkable: without it nothing can ever
+  tell whether the reasoning still holds. Everything else (a fix, a procedure, a caveat, a fact)
   goes through `docbrain_annotate`, anchored to the lines that hold it. A change that is already
   committed is not a commit capture: it is a fact about the file, whatever commit put it there, so do
-  not go looking for its commit — read the file.
-- When no file holds the knowledge — a process, a fact about how two systems are wired — anchor to the
+  not go looking for its commit: read the file.
+- When no file holds the knowledge (a process, a fact about how two systems are wired), anchor to the
   document a reader would open first (a README, a runbook, a manifest, a config) and say so in the
   capture. If no repository holds anything for it, use `docbrain_commit_capture` with the intent alone;
-  it is served at once and labelled *Not checked against code*, so readers know nothing checks it.
+  it is served at once and labeled *Not checked against code*, so readers know nothing checks it.
 - Declare the premises it rests on: paths that must exist for the capture to hold
   (`premise_type: "path"`). Both capture tools take them; on a commit capture they are what the
   reasoning rests on beyond the files it changed. Every premise path must exist in the repository right
-  now — check it before you show or send the draft; a path that does not exist is not a premise, and a wrong one
+  now: check it before you show or send the draft; a path that does not exist is not a premise, and a wrong one
   goes silent forever. DocBrain re-checks the paths and flags the capture the day one disappears. A
-  capture is served the moment it is written, labelled with who wrote it and what checks it: with
+  capture is served the moment it is written, labeled with who wrote it and what checks it: with
   premises that hold it reads *Cited code still there*; with none it reads *Not checked against code*.
   Declaring the premises is what earns the first label.
-- When the capture relies on something another team's or a library's code provides — a module, a
-  file, an entry point you import or call — and that thing is a file, the premise names the exact
+- When the capture relies on something another team's or a library's code provides (a module, a
+  file, an entry point you import or call) and that thing is a file, the premise names the exact
   file that provides it, never its directory: a directory goes on existing after the one file in it
   that mattered is gone, and the premise would go on holding.
 - A path premise checks that a file exists, nothing more. When what the capture relies on is a value
-  or a behaviour in that file — a default, a version, a key's value, an ordering, an error shape, how
-  input is parsed — say in the capture that this is not checked; never write a path premise as a
+  or a behavior in that file (a default, a version, a key's value, an ordering, an error shape, how
+  input is parsed), say in the capture that this is not checked; never write a path premise as a
   stand-in for it, because the file survives while what is in it changes.
-- DocBrain checks a path exists, a value matches, and that two cited lines are still there. It does not check behaviour, absence, or anything spread over many lines: say those in the capture.
+- DocBrain checks a path exists, a value matches, and that two cited lines are still there. It does not check behavior, absence, or anything spread over many lines: say those in the capture.
 - When the capture answers an open question DocBrain suggested (`docbrain_suggest_capture`), pass that
   question's id as `gap_id`: the question closes for whoever asks next.
 - Choose the type: `decision` (why something was chosen), `fact` (how something works), `caveat` (a
-  gotcha or limit), `procedure` (steps — a capture with steps to run is a procedure even when it also
+  gotcha or limit), `procedure` (steps: a capture with steps to run is a procedure even when it also
   explains why), `context` (background a reader needs first).
 - Keep it to what was actually established. No guesses, no "probably", no restating the code. A
   relative date that names one day ("yesterday", "this morning") becomes that date, worked out from
@@ -118,8 +122,8 @@ One capture per fact. Fill `resources/capture-template.md`; finished examples ar
   DocBrain named it; never guess one.
 - Leave out: hostnames from `.env` files, customer or personal names, pasted logs, chat, opinions
   without a reason, and anything the person said to keep out; secrets have their own section below.
-  When in doubt, leave it out. Say what kind of thing was left out ("a key, a hostname, a name") —
-  never repeat the value, not even to say it was omitted.
+  When in doubt, leave it out. Say what kind of thing was left out ("a key, a hostname, a name"),
+  never the value, not even to say it was omitted.
 
 ## Secrets
 
@@ -130,14 +134,14 @@ Other people retrieve what you capture, so a secret in a capture is shared with 
   or the variable that carries it, `DB_PASSWORD`.
 - Never paste a `.env` file, a credential file or a connection string with a password, not even part
   of one.
-- Before you show or send a draft, read it for anything that looks like a credential — a value after
+- Before you show or send a draft, read it for anything that looks like a credential (a value after
   `password`, `token`, `secret` or `key`, an `Authorization` header, a private key block, a URL with
-  `user:password@`, a long random string that is not a hash or an id — and replace it with where it
+  `user:password@`, a long random string that is not a hash or an id) and replace it with where it
   lives.
 - If DocBrain refuses the capture for a secret, say so, take the value out and show the corrected
   draft for a new yes. Never encode, split, space out or reword the value to get past the check.
 
-## Step 3 — ask once, then write
+## Step 3: ask once, then write
 
 Show the draft exactly as it will be sent: the fields and their values, nothing hidden. Ask for a
 yes. If the person asks for changes, show the edited draft in full and ask again. Write only a draft
@@ -155,18 +159,18 @@ asking again, and in the report show exactly what was sent and name each note yo
 covers a fact, value, date, reason or step the person did not state (a month you worked out, a cause
 or a "no restart needed" of your own): show that draft and wait for a yes.
 
-If the write fails — permission, validation, the server unreachable — say exactly what the tool
+If the write fails (permission, validation, the server unreachable), say exactly what the tool
 reported and stop: no silent retry, no writing anywhere else. Leave the draft in the conversation so it
-can be sent once the cause is fixed. A refusal names its reason — a capture limit, a duplicate (with
-the existing id), an instruction in the text, a key with no user — repeat it and do not retry; for a
+can be sent once the cause is fixed. A refusal names its reason (a capture limit, a duplicate with
+the existing id, an instruction in the text, a key with no user): repeat it and do not retry; for a
 duplicate, offer `docbrain_revise` on the id it gave. A premise path no connected repository has any
 more (`premise_removed`): check the path in the file tree, correct that premise or drop it, and show
 the corrected draft for a new yes; never resend it unchanged. A refusal for a secret goes by Secrets above.
 
-## Step 4 — report, then stop
+## Step 4: report, then stop
 
 In one line, repeat what the tool reported: the capture's id, its status in the tool's word (`indexed`: it is
-served now and Ask can answer from it), and any warning it returned (for example a premise path that does not exist). Its page in the console says
+served now and Ask can answer from it), and any warning it returned (for example a premise path that does not exist). Its page in the web app says
 who recorded it, what checks it and where it helped.
-Do not summarise the capture again; only after a yes given in advance, show once what was sent (Step
+Do not summarize the capture again; only after a yes given in advance, show once what was sent (Step
 3). Do not offer another one.

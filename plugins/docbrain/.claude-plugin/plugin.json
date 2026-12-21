@@ -1,7 +1,7 @@
 {
   "name": "docbrain",
-  "description": "DocBrain for coding agents: capture what a conversation worked out into your organization's knowledge, with the file it concerns and the facts it rests on, after one yes.",
-  "version": "1.2.0",
+  "description": "Decision guardrails for coding agents. When your agent changes a file, it gets the decisions your team made about that file outside the repository, and whether the facts they rest on still hold. When a conversation settles something, it saves it to DocBrain after your yes. Needs a DocBrain server and the docbrain CLI.",
+  "version": "1.3.0",
   "author": {
     "name": "DocBrain"
   },
@@ -10,9 +10,12 @@
   "license": "MIT",
   "keywords": [
     "docbrain",
+    "decision-guardrails",
+    "coding-agents",
+    "decisions",
+    "premises",
     "knowledge",
     "capture",
-    "documentation",
     "mcp"
   ]
 }

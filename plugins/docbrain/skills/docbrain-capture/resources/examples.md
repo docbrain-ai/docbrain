@@ -14,7 +14,7 @@ The staging ingress is nginx; its default body limit is 1 MB and the API's own l
 the ingress, not the API, is what rejects the upload.
 
 1. Set the annotation nginx.ingress.kubernetes.io/proxy-body-size: "50m" on the API ingress.
-2. Apply with the usual deploy; no pod restart is needed — the ingress controller reloads.
+2. Apply with the usual deploy; no pod restart is needed, because the ingress controller reloads.
 3. Verify: curl -F file=@2mb.bin https://staging.example.test/upload returns 200.
 
 Premises:
@@ -36,7 +36,7 @@ for background work.
 
 One pool would let a background job run with the application role's restricted grants, or a
 request handler run with service privileges; both were rejected. A single role with broader grants
-was rejected too — the restricted role is what makes a compromised key harmless to the schema.
+was rejected too: the restricted role is what makes a compromised key harmless to the schema.
 
 Handlers take state.app_db; schedulers, rollups and engines take the service pool. Mixing them is a
 security defect, not a style choice.

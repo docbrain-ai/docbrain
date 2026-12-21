@@ -1,0 +1,11 @@
+{
+  "description": "On each file write, the decisions DocBrain holds for that file reach the agent with the write's result. Needs the docbrain CLI on PATH, signed in. It never blocks an edit.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [{ "type": "command", "command": "docbrain context --hook claude-code", "timeout": 2 }]
+      }
+    ]
+  }
+}
