@@ -26,9 +26,10 @@ the team's decisions tied to those files in this repository. Name files, never l
 `charts/api/values.yaml:12`.
 
 Only when the `docbrain` command isn't installed, call the `docbrain_context` tool with `file_paths`, an array of the
-same bare repo-relative paths. The tool doesn't know which repository you're in, so it matches the paths alone and
-can't show this repository's decisions. When its answer ends with "a newer DocBrain client shows this repository's
-decisions and their stops", tell the person once that installing the `docbrain` CLI shows them.
+same bare repo-relative paths. Over the HTTP connection this plugin's install sets up, the tool doesn't know which
+repository you're in, so it matches the paths alone and can't show this repository's decisions. When its answer has
+the line "a newer DocBrain client shows this repository's decisions and their stops", tell the person once that
+installing the `docbrain` CLI shows them.
 
 Read what comes back before you edit, and don't ask again about a file you already checked in this session.
 
@@ -53,8 +54,8 @@ token.
 | `invalid` | A record in `.knowledge/` can't be read, so nothing in it is checked | Don't rely on it. Tell the person which record it is and the reason DocBrain gives. |
 | A line that starts with `DocBrain not checked:` | DocBrain didn't answer for this file | The first time in a session for each reason, say in one line that DocBrain didn't check and why. Don't repeat it after every write, and never read it as "no decisions". |
 
-Report what matters to the change in one line per decision: its title, its verdict, and its link. Leave out decisions
-that hold and don't touch what you're changing.
+Report what matters to the change in one line per decision: its title, its verdict, and its link, or its id when
+DocBrain gives no link. Leave out decisions that hold and don't touch what you're changing.
 
 ## Warn or stop is the person's choice
 

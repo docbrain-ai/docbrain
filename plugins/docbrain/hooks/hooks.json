@@ -1,10 +1,10 @@
 {
-  "description": "On each file write, the decisions DocBrain holds for that file reach the agent with the write's result. Needs the docbrain CLI on PATH, signed in. Without the CLI, the agent gets one line saying DocBrain didn't check. It never blocks an edit.",
+  "description": "On each file write, the decisions DocBrain holds for that file reach the agent with the write's result. Needs the docbrain CLI on PATH, signed in. Without the CLI, or with one too old for the hook, the agent gets one line saying DocBrain didn't check and why; install or update the CLI to fix it. It never blocks an edit.",
   "hooks": {
     "PreToolUse": [
       {
         "matcher": "Write|Edit|MultiEdit|NotebookEdit",
-        "hooks": [{ "type": "command", "command": "if command -v docbrain >/dev/null 2>&1; then docbrain context --hook claude-code; else cat >/dev/null; printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"DocBrain not checked: the docbrain CLI is not installed\"}}'; fi", "timeout": 2 }]
+        "hooks": [{ "type": "command", "command": "d=$(command -v docbrain 2>/dev/null); c=; if [ -n \"$d\" ] && [ -x \"$d\" ]; then o=$(\"$d\" context --hook claude-code; printf 'x%s' \"$?\"); c=${o##*x}; o=${o%x*}; fi; if [ \"$c\" = 0 ]; then printf '%s' \"$o\"; else cat >/dev/null; r='the docbrain CLI is not installed'; [ -z \"$c\" ] || r=\"the docbrain CLI is too old for this hook or failed (exit $c)\"; printf '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"DocBrain not checked: %s\"}}\\n' \"$r\"; fi; exit 0", "timeout": 2 }]
       }
     ]
   }

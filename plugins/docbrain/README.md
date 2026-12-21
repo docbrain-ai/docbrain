@@ -8,7 +8,7 @@ the next agent that changes the file gets it too.
 
 | Part | What it does |
 |---|---|
-| The hook | On every file write, it hands the agent the team's decisions for that file with the write's result. It runs `docbrain context --hook claude-code`, waits at most one second, and never blocks an edit. Without the CLI, it tells the agent DocBrain didn't check. |
+| The hook | On every file write, it hands the agent the team's decisions for that file with the write's result. It runs `docbrain context --hook claude-code`, waits at most one second, and never blocks an edit. Without the CLI, or with one too old for the hook, it tells the agent DocBrain didn't check. |
 | `docbrain-check` | Before the agent's first edit to a file, it asks DocBrain about it, and it tells the agent what to do when a decision is broken, stale, or overtaken. It also reads the records in the repository's `.knowledge/` folder, if it has one, and checks a change before you commit. |
 | `docbrain-capture` | It turns what a conversation worked out into a DocBrain capture: it checks DocBrain first, drafts with the file it concerns and the facts it rests on, shows you the draft, and writes after your yes. |
 
@@ -38,7 +38,7 @@ npm install -g docbrain
 docbrain login --server https://docbrain.your-org.internal
 ```
 
-`docbrain login` asks for your email and password. To sign in through GitHub, GitLab or your identity provider, add
+`docbrain login` asks for your email and password. To sign in through GitHub, GitLab, or your identity provider, add
 `--github`, `--gitlab`, or `--oidc`. The [CLI reference](https://github.com/docbrain-ai/docbrain/blob/main/docs/cli.md)
 has the rest.
 
@@ -77,8 +77,9 @@ To disconnect, revoke Claude Code under your account › **Connected apps**. An 
 Invoke a skill as `/docbrain:docbrain-check` or `/docbrain:docbrain-capture`, or ask in your own words ("check this
 file with DocBrain", "capture this"). Each also starts on its own when the work calls for it.
 
-**Upgrading from 1.2.** The plugin now carries the hook and the check skill. Install the CLI and sign in with
-`docbrain login`, as above. Without the CLI, the hook only tells the agent that DocBrain didn't check. If you added
+**Upgrading from 1.2.** The plugin now carries the hook and the check skill. Install or update the CLI and sign in
+with `docbrain login`, as above. Without the CLI, or with one too old for the hook, the hook only tells the agent that
+DocBrain didn't check. If you added
 the hook to `.claude/settings.json` by hand, remove it there: the plugin carries it now.
 
 **Upgrading from 1.1.** The plugin no longer carries the connection or asks for the MCP address. Connect once with the `claude mcp add` command above and sign in again; the server is now listed as `docbrain`, not `plugin:docbrain:docbrain`, so a permission rule written for `mcp__plugin_docbrain_docbrain__*` becomes `mcp__docbrain__*`. From 1.0.0, also revoke the API key you created for the plugin, under your account › **My API keys**.
@@ -104,8 +105,14 @@ Recorded by Ana, 2026-12-02. Control: guard. Status: Cited code still there (che
 ```
 
 When DocBrain didn't check, the agent gets one line that starts with `DocBrain not checked:` and says why, and the edit
-goes ahead. The [CLI reference](https://github.com/docbrain-ai/docbrain/blob/main/docs/cli.md) lists every reason and
-what to do about it.
+goes ahead. Two reasons come from the plugin itself:
+
+- `the docbrain CLI is not installed`: install the CLI as above.
+- `the docbrain CLI is too old for this hook or failed (exit <n>)`: a CLI from before the hook doesn't know
+  `--hook`. Update it with `npm install -g docbrain`.
+
+The [CLI reference](https://github.com/docbrain-ai/docbrain/blob/main/docs/cli.md) lists every other reason and what to
+do about it.
 
 ## Privacy
 
@@ -132,8 +139,8 @@ it. The cases check that the agent:
 - never writes a capture into a file by hand, and keeps secrets and names out of it
 - reports a refused write once
 
-`plugin-evals/docbrain/hook-test.sh` runs the hook's command in sh, bash, and zsh, with and without the CLI on `PATH`,
-and needs no model.
+`plugin-evals/docbrain/hook-test.sh` runs the hook's command in sh, bash, zsh, and dash, with and without the CLI on
+`PATH` and with a CLI that fails, and needs no model.
 
 ## Prove it before you trust it
 
