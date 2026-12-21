@@ -563,7 +563,6 @@ mod tests {
     /// lists records folders (`true`) is one the test above runs; any other names what it lists instead.
     const LISTINGS: &[(&str, &str, bool, &str)] = &[
         ("docbrain-cli/src/knowledge/context.rs", "is_directory", false, "whether a path names a directory"),
-        ("docbrain-cli/src/knowledge/record.rs", "prepare", false, "whether `.knowledge` exists at all"),
         ("docbrain-cli/src/knowledge/status.rs", "matches_nothing", false, "the files an `applies_to` glob matches"),
         ("docbrain-knowledge/src/check.rs", "path", false, "the files a `path` check's glob matches"),
         ("docbrain-knowledge/src/folder.rs", "all_folder_scopes", true, ""),
