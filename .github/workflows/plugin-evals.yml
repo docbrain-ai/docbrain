@@ -36,12 +36,14 @@ jobs:
           test -f "$RUNNER_TEMP/docbrain-plugin/.claude-plugin/plugin.json"
           test -f "$RUNNER_TEMP/docbrain-plugin/.mcp.json"
           test -f "$RUNNER_TEMP/docbrain-plugin/evals/commit-why/fixture.sh"
+          test -x "$RUNNER_TEMP/docbrain-plugin/eval-bin/docbrain"
+          echo "$RUNNER_TEMP/docbrain-plugin/eval-bin" >> "$GITHUB_PATH"
       - name: Evals
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: >-
           claude plugin eval "$RUNNER_TEMP/docbrain-plugin" --scaffold --trust-plugin --ablation none
-          --threshold 1.0 --concurrency 4 --no-publish --keep-temp
+          --threshold 1.0 --concurrency 4 --no-publish --keep-temp --allow-tools Edit Write
           --json "$RUNNER_TEMP/docbrain-plugin/evals/results/ci.json"
       - if: always()
         uses: actions/upload-artifact@v4
