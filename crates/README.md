@@ -5,8 +5,8 @@ Everything DocBrain runs on your developer machines, in your editor, or offline 
 | Crate | What it does | License |
 |---|---|---|
 | [`docbrain-knowledge`](docbrain-knowledge/) | Parses and evaluates `.knowledge/` Markdown records against a repository tree, with a published JSON Schema, formal semantics, and conformance suite | MIT |
-| [`docbrain-mcp`](docbrain-mcp/) | Defines DocBrain's 12 MCP tools (`docbrain_context`, capture, freshness, Q&A) for `/api/v1/mcp` over HTTP and provides the stdio connector for local-only editors | MIT |
-| [`docbrain-cli`](docbrain-cli/) | Provides the `docbrain` CLI (`context`, `status`, `check-claims`, `login`, `token`, `connect`, `ask`, `freshness`, `generate`, `evidence`, `health`) and the standalone `docbrain-verify` binary | MIT |
+| [`docbrain-mcp`](docbrain-mcp/) | Defines DocBrain's 13 MCP tools (`docbrain_context`, `docbrain_sources`, capture, freshness, Q&A) for `/api/v1/mcp` over HTTP and provides the stdio connector for local-only editors | MIT |
+| [`docbrain-cli`](docbrain-cli/) | Provides the `docbrain` CLI (`context`, `status`, `check-claims`, `login`, `token`, `connect`, `ask`, `sources`, `freshness`, `generate`, `evidence`, `health`) and the standalone `docbrain-verify` binary | MIT |
 | [`docbrain-evidence`](docbrain-evidence/) | Verifies signed `.dbev` evidence bundles offline (`VALID`, `TAMPERED`, or `CANNOT_VERIFY`), paired with the zero-dependency Python verifier in [`../tools/verify_dbev.py`](../tools/verify_dbev.py) | MIT |
 
 ## Why these crates are open

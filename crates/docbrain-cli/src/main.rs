@@ -10,6 +10,7 @@ mod redact;
 mod instance_check;
 mod knowledge;
 mod repository;
+mod sources;
 mod stream_text;
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -153,6 +154,27 @@ enum Commands {
         /// the server's cache.
         #[arg(long)]
         evidence: bool,
+    },
+    /// What DocBrain holds on a question, for an agent or a person who checks the sources themselves: the ranked
+    /// sources, each with its link, its edit date and what DocBrain's code knows about it (a capture's check against
+    /// the code, a broken claim), and the team decisions tied to the files named. No written answer: for one, use
+    /// `ask`.
+    Sources {
+        /// The question to ask
+        question: String,
+        /// Only this space (repeat for more), within the spaces your key may read
+        #[arg(long = "space", value_name = "SPACE")]
+        space: Vec<String>,
+        /// A file you are about to change (repeat for more): the team decisions tied to it are included. Needs a
+        /// checkout whose remote DocBrain can name.
+        #[arg(long = "file", value_name = "PATH")]
+        file: Vec<String>,
+        /// The most sources returned; the server caps it at its own setting
+        #[arg(long = "top-k", value_name = "N")]
+        top_k: Option<usize>,
+        /// Print the server's reply as it was sent (docbrain-sources version 1)
+        #[arg(long)]
+        json: bool,
     },
     /// Knowledge health — what DocBrain has found wrong with your knowledge
     /// base, and a validator for the open `kf/1` format.
@@ -3706,6 +3728,18 @@ async fn run(cli: Cli, shell: &'static ShellIdentityEnv) -> Result<()> {
         Commands::Ask { question, cont, session, new: _, verbose, json, tools, docs_only, evidence } => {
             let session = session_for_ask(session.as_deref(), cont, read_local_session);
             ask(&server_url, &question, session.as_deref(), verbose, json || evidence, tools_off(tools, docs_only), evidence, api_key.as_deref()).await?;
+        }
+        Commands::Sources { question, space, file, top_k, json } => {
+            let key = api_key.ok_or_else(|| anyhow::anyhow!(
+                "API key required. Run `docbrain login` or set DOCBRAIN_API_KEY."
+            ))?;
+            // `git` runs to read the checkout: off the async workers.
+            let files = if file.is_empty() {
+                None
+            } else {
+                Some(tokio::task::spawn_blocking(move || sources::files(&file)).await.context("read the checkout")??)
+            };
+            sources::run(&server_url, &key, &question, &space, files, top_k, json).await?;
         }
         Commands::Health { action } => match action {
             HealthAction::Findings { state, format } => {
