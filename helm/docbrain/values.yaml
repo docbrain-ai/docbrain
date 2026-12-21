@@ -401,8 +401,8 @@ server:
   #   RAG_CONTEXT_WINDOW_CHUNKS: "3"   # Neighbouring chunks fetched on each side of a matched chunk, so the answer sees the passage and not only the fragment. 0 turns the expansion off.
   #   RAG_LIVE_DATA_BUDGET_BYTES: "32768"   # Aggregate ceiling on the LIVE DATA block — the concatenation of *every* MCP tool block spliced into one synthesis prompt.
   #   RAG_TOP_K: "10"   # Chunks retrieved per query.
-  #   RAG_MAX_PER_SOURCE: ""   # Max chunks per source group in the final top-k, where the group is the chunk's space: the space key for Confluence (ENG, OPS, …) and the literal local for
-  #   RAG_MAX_PER_DOCUMENT: "3"   # Max chunks from any one document in the final top-k.
+  #   RAG_MAX_PER_SOURCE: "3"   # Max chunks per source group in the final top-k, where the group is the chunk's space: the space key for Confluence (ENG, OPS, …) and the literal local for
+  #   RAG_MAX_PER_DOCUMENT: "2"   # Max chunks from any one document in the final top-k.
   #   RAG_BM25_BOOST: "1.0"   # BM25 keyword search weight relative to vector search.
   #   SEARCH_MIN_SCORE: "0.0"   # Drop retrieved chunks below this relevance score. 0.0 keeps everything; 0.3–0.4 filters low-signal noise.
   #   RAG_CANDIDATE_POOL_SIZE: "200"   # Candidates the search stage hands to the reranker for each question.
