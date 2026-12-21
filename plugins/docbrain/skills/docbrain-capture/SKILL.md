@@ -1,6 +1,6 @@
 ---
 name: docbrain-capture
-description: Capture what this conversation worked out into DocBrain, so the whole organization can find it later and DocBrain can tell when it stops being true. Use when a piece of work has produced knowledge written nowhere (a decision and its reason, a fix that took digging, a caveat, a procedure such as how we deploy, rotate, roll back or get access, how a system is actually wired), when a commit is about to be made whose reason is not in its message, or when asked to "capture this", "write this down", "document how we did that". Checks DocBrain first, drafts in the team's words with the file and the facts it rests on, shows the draft, and writes only after a yes (given before or after it is shown).
+description: Capture what this conversation worked out into DocBrain, so the whole organization can find it later and DocBrain can tell when it stops being true. Use when a piece of work has produced knowledge that the next person would get wrong without and that is written nowhere else (a decision and its reason, a fix that took digging, a trap, a step the runbook leaves out, how a system is actually wired), when a commit is about to be made whose reason is not in its message, or when asked to "capture this", "write this down", "document how we did that". Looks for an existing page or capture first, drafts in the team's words with the file and the facts it rests on, shows the draft, and writes only after a yes (given before or after it is shown).
 allowed-tools: Read, Bash(docbrain sources:*)
 license: MIT
 ---
@@ -14,16 +14,22 @@ conversation gets there.
 This skill writes through the DocBrain MCP tools. Nothing is written until the person says yes;
 everything else is automated.
 
-## When to run
+## What to capture, and when
 
-- The person asks: "capture this", "write this down", "document how we did that", "/docbrain-capture".
-- A piece of work just produced something that is written nowhere:
-  - a decision and why (and what was rejected),
-  - a fix that took digging: the symptom, the cause, the change, the trap,
-  - a caveat: "X looks like Y but is not, because…",
-  - a procedure: how we deploy, rotate, roll back, get access, run the migration,
-  - how a system is actually wired: which cluster, which queue, which flag, who consumes it.
-- A commit is about to be made whose *why* is not in the message.
+Capture what the next person would get wrong without it, and that isn't written down anywhere else:
+
+- a decision and why (and what was rejected)
+- a fix that took digging: the symptom, the cause, the change, the trap
+- a caveat: "X looks like Y but is not, because…"
+- the step, order, or reason a written procedure leaves out
+- how a system is actually wired: which cluster, which queue, which flag, who consumes it
+
+Don't capture what a page, the repository, or a ticket already says, what the code shows, or work still
+in progress. A whole runbook is a page for the team's docs, not a capture.
+
+Run this when the person asks ("capture this", "write this down", "document how we did that",
+"/docbrain-capture"), when a piece of work just produced something on the first list, or when a commit
+is about to be made whose *why* is not in the message.
 
 Offer once, at a natural breakpoint, in one sentence: "Worth capturing to DocBrain: <what>?". Never
 interrupt a task to offer. Never offer twice for the same thing. If the person says no, drop it.
