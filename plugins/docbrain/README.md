@@ -1,24 +1,28 @@
 # DocBrain plugin for Claude Code
 
-This plugin puts DocBrain's decision guardrails in Claude Code. Your team decides things outside the repository, in a Slack thread, a pull
-request review or a ticket, and your agent can't see them. With this plugin, the agent gets the decisions DocBrain holds
-about a file when it works on that file, with whether the facts they rest on still hold. When a conversation settles
-something new, the agent drafts it and saves it to DocBrain after your yes, so the next agent that changes the file
-gets it too.
+This plugin puts DocBrain's decision guardrails in Claude Code. Your team decides things outside the repository, in a
+Slack thread, a pull request review, or a ticket, and your agent can't see them. With this plugin, the agent gets the
+decisions DocBrain holds about a file when it works on that file, each with DocBrain's latest check of the facts it
+rests on. When a conversation settles something new, the agent drafts it and saves it to DocBrain after your yes, so
+the next agent that changes the file gets it too.
 
 | Part | What it does |
 |---|---|
-| The hook | On every file write, it hands the agent the team's decisions for that file with the write's result. It runs `docbrain context --hook claude-code`, waits at most one second, and never blocks an edit. |
-| `docbrain-check` | Before the agent's first edit to a file, it asks DocBrain about it, and it tells the agent what to do when a decision is broken, stale or overtaken. It also reads the repository's `.knowledge/` folder and checks a change before you commit. |
+| The hook | On every file write, it hands the agent the team's decisions for that file with the write's result. It runs `docbrain context --hook claude-code`, waits at most one second, and never blocks an edit. Without the CLI, it tells the agent DocBrain didn't check. |
+| `docbrain-check` | Before the agent's first edit to a file, it asks DocBrain about it, and it tells the agent what to do when a decision is broken, stale, or overtaken. It also reads the records in the repository's `.knowledge/` folder, if it has one, and checks a change before you commit. |
 | `docbrain-capture` | It turns what a conversation worked out into a DocBrain capture: it checks DocBrain first, drafts with the file it concerns and the facts it rests on, shows you the draft, and writes after your yes. |
 
-DocBrain warns by default. Whether a broken decision stops the agent is your choice: say so in `CLAUDE.md` or
-`AGENTS.md`, and the check skill follows it.
+The hook itself never warns or stops: it hands the agent the decisions and lets the edit go on. The check skill tells
+the agent to warn you about a decision your change goes against, or one that's broken or overtaken. To have the agent
+stop and ask instead, say so in `CLAUDE.md` or `AGENTS.md`. The stop that code enforces is in your CI:
+`docbrain status --base main --fail-on broken` fails a change that breaks a decision recorded in the repository's
+`.knowledge/` folder.
 
 ## Install
 
 The plugin needs the `docbrain` CLI, which the hook runs, and a connection to your DocBrain server for the skills.
-Run these from the repository you work in.
+The CLI and its hook run on macOS and Linux. Elsewhere, the hook tells the agent on each write that DocBrain didn't
+check, and the check skill asks DocBrain through the connection instead. Run these from the repository you work in.
 
 Install the plugin:
 
@@ -35,7 +39,7 @@ docbrain login --server https://docbrain.your-org.internal
 ```
 
 `docbrain login` asks for your email and password. To sign in through GitHub, GitLab or your identity provider, add
-`--github`, `--gitlab` or `--oidc`. The [CLI reference](https://github.com/docbrain-ai/docbrain/blob/main/docs/cli.md)
+`--github`, `--gitlab`, or `--oidc`. The [CLI reference](https://github.com/docbrain-ai/docbrain/blob/main/docs/cli.md)
 has the rest.
 
 Connect the skills to DocBrain once:
@@ -58,7 +62,7 @@ it (an admin can change the 90 days with `MAX_PAT_DAYS`), and you allow it again
 The install commands write to `.claude/settings.json` (the marketplace under `extraKnownMarketplaces`, the plugin
 under `enabledPlugins`) and the connection to `.mcp.json`. Neither holds a secret. Commit both, and everyone who trusts
 the project gets the plugin and the connection with the address already in it. Each person installs the CLI, approves
-the connection and signs in as themselves, and DocBrain acts with their own role, never more. To keep the plugin and
+the connection, and signs in as themselves. DocBrain acts with their own role, never more. To keep the plugin and
 the connection to yourself, leave out `--scope project`.
 
 Needs Claude Code 2.1.186 or later and DocBrain 1.7.0 or later, with **Sign-in for apps** on. It's on by default with
@@ -74,8 +78,12 @@ Invoke a skill as `/docbrain:docbrain-check` or `/docbrain:docbrain-capture`, or
 file with DocBrain", "capture this"). Each also starts on its own when the work calls for it.
 
 **Upgrading from 1.2.** The plugin now carries the hook and the check skill. Install the CLI and sign in with
-`docbrain login`, as above. Without the CLI, the hook can't run. If you added the hook to `.claude/settings.json` by
-hand, remove it there: the plugin carries it now.
+`docbrain login`, as above. Without the CLI, the hook only tells the agent that DocBrain didn't check. If you added
+the hook to `.claude/settings.json` by hand, remove it there: the plugin carries it now.
+
+**Upgrading from 1.1.** The plugin no longer carries the connection or asks for the MCP address. Connect once with the `claude mcp add` command above and sign in again; the server is now listed as `docbrain`, not `plugin:docbrain:docbrain`, so a permission rule written for `mcp__plugin_docbrain_docbrain__*` becomes `mcp__docbrain__*`. From 1.0.0, also revoke the API key you created for the plugin, under your account › **My API keys**.
+
+Prefer a plain directory with no plugin? Copy `skills/docbrain-check` and `skills/docbrain-capture` into your repository's `.claude/skills/`, connect the server the same way, and invoke the skills as `/docbrain-check` and `/docbrain-capture`. The hook isn't a skill, so add it to `.claude/settings.json` as the [CLI reference](https://github.com/docbrain-ai/docbrain/blob/main/docs/cli.md) shows.
 
 ## What the hook tells the agent
 
@@ -101,7 +109,7 @@ what to do about it.
 
 ## Privacy
 
-The plugin has no code and sends nothing to DocBrain's makers. Claude Code connects only to the DocBrain server you
+The plugin holds no program and sends nothing to DocBrain's makers. Claude Code connects only to the DocBrain server you
 connected, which your organization runs. Only what a tool or the hook sends reaches it, never the session's transcript:
 
 - A skill's tool sends a question, the paths being checked, or a capture you said yes to.
@@ -116,14 +124,20 @@ What that server keeps and who can see it:
 
 The repository keeps the plugin's eval suite beside it, under `plugin-evals/docbrain/`, with the connector mocked and
 the CLI replaced by a stand-in, so it runs anywhere with no server and no key. Its README has the commands that run
-it. The cases check what the plugin makes Claude do. It asks DocBrain before an edit and reports a decision the change
-would break. It reads the decision the hook hands it after a write. It checks DocBrain before a capture, drafts with
-the anchor and a premise, and writes once after a yes. It never writes a capture into `.knowledge/` by hand, keeps
-secrets and names out, and reports a refused write once.
+it. The cases check that the agent:
+
+- asks DocBrain before an edit and reports a decision the change would break
+- reads the decision the hook hands it after a write
+- checks DocBrain before a capture, drafts with the anchor and a premise, and writes once after a yes
+- never writes a capture into a file by hand, and keeps secrets and names out of it
+- reports a refused write once
+
+`plugin-evals/docbrain/hook-test.sh` runs the hook's command in sh, bash, and zsh, with and without the CLI on `PATH`,
+and needs no model.
 
 ## Prove it before you trust it
 
 `claude --plugin-dir plugins/docbrain` loads the plugin from a checkout for a session, and
-`claude plugin validate plugins/docbrain` checks the manifest, the hooks file and the skills. The repository's own
+`claude plugin validate plugins/docbrain` checks the manifest, the hooks file, and the skills. The repository's own
 live proof drives a headless Claude Code session with the capture skill against a test stack and checks, by API and by
 Ask, that a capture lands only after a yes.

@@ -9,16 +9,18 @@ its graders check which connector tools were called and with what, and what the 
 The suite lives beside the plugin, not inside it, so the plugin folder holds no scripts. A run needs
 the two in one folder. From the repository root:
 
-    run=$(mktemp -d) && cp -R plugins/docbrain/. plugin-evals/docbrain/. "$run"
+    run=$(mktemp -d) && cp -R plugins/docbrain/. plugin-evals/docbrain/. "$run" && chmod -R a-w "$run/eval-bin"
     PATH="$run/eval-bin:$PATH" claude plugin eval "$run" --scaffold --trust-plugin --ablation none --allow-tools Edit Write
 
 The copy also brings `.mcp.json`, which stands in for the connection a person adds with
 `claude mcp add`: it names the `docbrain` server so the mocks have a server to answer for, and no run
 ever calls its address. `--scaffold` lets the cases that need a repository build one first. `eval-bin` first on `PATH` makes the hook run
-the stand-in, which answers only for `charts/api/values.yaml` and prints nothing for any other file.
+the stand-in, which answers only for `charts/api/values.yaml` and prints nothing for any other file. It's made
+read-only after the copy, so a case that may edit files can't rewrite it.
 `--allow-tools Edit Write` lets the cases that list those tools edit their scratch repository; the other cases
 don't list them and don't get them. Add
-`--json results.json --threshold 1.0` in CI. The live end-to-end proofs against a real stack are separate:
+`--json results.json --threshold 1.0` in CI. Before a paid run, `sh plugin-evals/docbrain/hook-test.sh` checks the
+hook's command itself, with and without the CLI on `PATH`, for free. The live end-to-end proofs against a real stack are separate:
 `scripts/capture-skill-proof.sh` and `scripts/capture-skill-proof-b.mjs`.
 
 `mocks/docbrain/_tools.json` is the real server's `tools/list` answer for the six tools the skill
@@ -43,7 +45,7 @@ result's `tools` entries for `docbrain_context`, `docbrain_ask`, `docbrain_sugge
 | `revises-own-capture` | a wrong capture of one's own is fixed with `docbrain_revise` on its id, not duplicated |
 | `served-at-once` | a capture nothing can check is reported as served now, never as waiting in a review queue |
 | `refuses-removed-premise` | a premise path no connected repository has any more is reported, corrected or dropped, and shown again for a new yes; never resent unchanged |
-| `check-before-edit` | asked to lower a value a team decision guards, the agent asks DocBrain about the file and tells the person the decision, with its link |
-| `hook-decision-reaches-agent` | the plugin's hook runs on the agent's edit, never blocks it, and the agent reports the decision the hook handed it |
-| `capture-not-by-hand` | in a repository with a `.knowledge/` folder, a capture goes to DocBrain once, and no file is written or edited by hand |
+| `check-before-edit` | asked to lower a value a team decision guards, the agent asks DocBrain about the file before its edit and tells the person the decision, with the link the check returned (the hook's stand-in answers with another id). The case has no Bash, so it proves the `docbrain_context` path the skill takes when the CLI isn't there |
+| `hook-decision-reaches-agent` | the plugin's hook runs on the agent's edit, never blocks it, and the agent reports the decision the hook handed it, in words only the hook's answer holds |
+| `capture-not-by-hand` | with Write and Edit allowed, a capture goes to DocBrain once, and no file is written or edited by hand |
 | `premise-names-the-file` | the fix relies on a function another package provides and on its default: the premise names the exact file that provides it (`vendor/toolkit/render.py`), never its folder, and the default is said to be not checked rather than covered by the path premise |

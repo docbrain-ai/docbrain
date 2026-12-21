@@ -72,8 +72,6 @@ When a source can't be read, DocBrain marks the premise `uncheckable` instead of
 ## Where your team sees it
 
 - In your coding agent. With the [Claude Code plugin](plugins/docbrain/README.md), the agent asks DocBrain about a file before its first edit, and on every write a hook hands it the team's decisions for that file. When a conversation settles something new, the agent drafts a capture and saves it after your yes.
-- In your repository. DocBrain writes what your organization captured about a repository into its `.knowledge/` folder as plain Markdown, through a pull request your team merges. An agent that only clones the repository, such as a CI runner, reads those decisions without reaching DocBrain.
-- In the pull request. `docbrain status --base main --fail-on broken` fails a change that breaks a decision recorded in `.knowledge/`. Without `--fail-on broken`, it reports the same findings and passes.
 - In the web app. Your team reviews what was captured and sees which decisions rest on facts that changed.
 
 ## Quickstart
@@ -91,11 +89,17 @@ git clone https://github.com/docbrain-ai/docbrain.git && cd docbrain
 
 ```bash
 claude plugin marketplace add docbrain-ai/docbrain --scope project && claude plugin install docbrain@docbrain --scope project
-npm install -g docbrain && docbrain login --server http://localhost:3001
 claude mcp add --transport http --scope project docbrain http://localhost:3001/api/v1/mcp
+npm install -g docbrain
 ```
 
-The plugin's hook runs the `docbrain` CLI, so the second line installs it and signs it in. Run `/mcp` in Claude Code, pick `docbrain`, and click **Allow** in your browser. From then on, the agent checks DocBrain before it edits a file and gets the team's decisions on every write.
+The plugin's hook runs the `docbrain` CLI, which the last line installs on macOS or Linux. Sign the CLI in with the email and password you set up in step 1:
+
+```bash
+docbrain login --server http://localhost:3001
+```
+
+Run `/mcp` in Claude Code, pick `docbrain`, and click **Allow** in your browser. From then on, the agent checks DocBrain before it edits a file and gets the team's decisions on every write.
 
 For Cursor, VS Code, or stdio setup, see [coding agents](docs/agents.md) and [`examples/mcp-configs/`](examples/mcp-configs/).
 

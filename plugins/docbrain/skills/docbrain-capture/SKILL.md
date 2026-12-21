@@ -7,9 +7,9 @@ license: MIT
 
 # Capture knowledge into DocBrain
 
-DocBrain is decision guardrails for coding agents: the decisions it holds reach the next agent that changes
-the file, with whether the facts they rest on still hold. A capture is how a decision made in this conversation
-gets there.
+DocBrain is a decision guardrail for coding agents: the next agent that changes a file gets the decisions DocBrain
+holds about it, each with DocBrain's latest check of the facts it rests on. A capture is how a decision made in this
+conversation gets there.
 
 The knowledge worth keeping is created in the middle of work and gone by Friday. This skill turns the
 moment it exists into a record a stranger can find, act on, and that DocBrain can flag the day it
@@ -39,7 +39,7 @@ interrupt a task to offer. Never offer twice for the same thing. If the person s
 2. If DocBrain already has it: say so, cite it, and offer the delta as an update instead of a duplicate.
    When the capture is marked as recorded by you and the work just proved it wrong or out of date, do
    not write a second one: draft the corrected text (and premises) and, after the yes, call
-   `docbrain_revise` with its `id`. If it should simply stop being served, ask for a one-line reason
+   `docbrain_revise` with its `id`. If it should stop being served, ask for a one-line reason
    and call `docbrain_revise` with `withdraw_reason`. Someone else's capture is credited to its author
    on its page: say so and suggest they ask that author; never revise it.
 3. If the tools are not available in this session: say "DocBrain's tools are not connected in this
@@ -47,8 +47,8 @@ interrupt a task to offer. Never offer twice for the same thing. If the person s
    with `claude mcp add --transport http docbrain <your DocBrain address>/api/v1/mcp` (if DocBrain
    says app sign-in is off, ask your DocBrain admin to turn on Sign-in for apps)" and stop. Do not
    search the repository instead.
-   The repository's `.knowledge/` folder holds only what DocBrain already wrote there: it can't tell you
-   whether this capture exists, and it can't take a new one. Never write a capture into it by hand.
+   Captured knowledge does not live in the repository, so an absent connector looks exactly like an
+   empty knowledge base and is not one.
 
 ## Step 2: draft, in the team's words
 
@@ -74,9 +74,9 @@ One capture per fact. Fill `resources/capture-template.md`; finished examples ar
   exactly from the file, and take the smallest piece of that line that would have to change for your statement to stop
   being true: a name and its value, not a whole call. Quote a call's arguments only if the arguments are what you are
   saying. Pick two lines that would both have to change for your statement to stop being true. DocBrain warns readers only
-  when both are gone, so a line that would outlive your statement keeps a wrong note quiet. If you cannot find two such
-  lines, declare none. Take none too if your statement is that something is absent, or if it rests on behavior spread over
-  many lines: say so in the capture instead.
+  when both are gone, so if one of them would outlive your statement, DocBrain stays silent once the statement is
+  false. If you cannot find two such lines, declare none. Take none too if your statement is that something is
+  absent, or if it rests on behavior spread over many lines: say so in the capture instead.
 - `docbrain_commit_capture` is for one moment: the person is about to commit, or asks to record why
   a commit was made, and the reason is not in the message. The signals are the person's own words
   ("about to commit", "before I commit", "the message will say", "record why I changed"), and when
