@@ -2308,7 +2308,7 @@ mod tests {
             "missing docbrain_context"
         );
         assert!(names.contains(&"docbrain_sources"), "missing docbrain_sources");
-        // Verify total tool count: 11 + docbrain_revise + docbrain_sources (#1201, note §9 M12: one of the three counts
+        // Verify total tool count: 11 + docbrain_revise + docbrain_sources (#1201: one of the three counts
         // that go up) = 13
         assert_eq!(
             names.len(),

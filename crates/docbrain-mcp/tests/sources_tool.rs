@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! #1201 (R786-29): `docbrain_sources` carries the sources call's reply, `POST /api/v1/sources`, whole (change note
-//! §5 "MCP", §7 "MCP and CLI"). `structuredContent` is the body's object; `content` is one text block holding the body
+//! #1201 (R786-29): `docbrain_sources` carries the sources call's reply, `POST /api/v1/sources`, whole.
+//! `structuredContent` is the body's object; `content` is one text block holding the body
 //! as the server sent it, the spec's fallback for a host older than 2025-06-18, never prose. `outputSchema` is listed
 //! only when 2025-06-18 or later is negotiated. A refusal or a failure reaches the agent as the tool's error, never as
 //! an empty list. All values are synthetic.
@@ -86,7 +86,7 @@ fn listed<'a>(list: &'a Value, name: &str) -> &'a Value {
     list["tools"].as_array().and_then(|t| t.iter().find(|t| t["name"] == name)).unwrap_or_else(|| panic!("{name} is not listed: {list}"))
 }
 
-/// §5, §7: `structuredContent` is the body's object, field for field, the unknown one included; `content` is one text
+/// `structuredContent` is the body's object, field for field, the unknown one included; `content` is one text
 /// block holding the body as sent, byte for byte, which parses to the same object. Never prose.
 #[tokio::test]
 async fn structured_content_is_the_bodys_object_and_the_text_block_is_the_body() {
@@ -219,7 +219,7 @@ async fn a_missing_question_is_the_tools_error() {
     assert!(backend.sent().is_empty());
 }
 
-/// §5: `outputSchema` (MCP 2025-06-18) only when 2025-06-18 or later is negotiated over stdio; a 2024-11-05 host
+/// `outputSchema` (MCP 2025-06-18) only when 2025-06-18 or later is negotiated over stdio; a 2024-11-05 host
 /// gets the tool without it. The HTTP door serves 2025-06-18 and later only, so its list (`tools_list`) carries it.
 #[tokio::test]
 async fn output_schema_is_listed_only_from_2025_06_18() {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! #1201 (R786-29): `docbrain sources "<question>" [--space S]... [--file PATH]... [--top-k N] [--json]` asks the
-//! sources call, `POST /api/v1/sources`, with `X-DocBrain-Caller: cli` (change note §5 "CLI", §7 "MCP and CLI").
+//! sources call, `POST /api/v1/sources`, with `X-DocBrain-Caller: cli`.
 //! `--json` prints the server's body byte for byte: never decoded into a struct and written again, which drops a field
 //! this client does not know (review §A1, the `ask --json` drop). `--file` sends the checkout's cleaned remotes in T9's
 //! order and each path from the work tree's top, as `context` does. Without `--json`: one block per source (title,
@@ -120,7 +120,7 @@ fn only(rx: &Receiver<String>) -> String {
     all.into_iter().next().unwrap_or_default()
 }
 
-/// §5, review §A1: `--json` prints the server's body exactly as sent: field order, whitespace and a field this client
+/// `--json` prints the server's body exactly as sent: field order, whitespace and a field this client
 /// does not know all survive, and nothing else reaches stdout.
 #[test]
 fn json_prints_the_servers_body_byte_for_byte() {
@@ -327,7 +327,7 @@ fn a_long_first_line_is_cut_on_a_character() {
     assert_eq!(text.lines().nth(2), Some("   undated · A claim in it is broken"));
 }
 
-/// A version 1 reply whose access filter fired, as RFC-002's `access` object: `fully_denied` with no source, or a
+/// A version 1 reply whose access filter fired, as the reply's `access` object: `fully_denied` with no source, or a
 /// partial denial with one.
 fn denied(mode: &str, fully: bool) -> String {
     let one = json!([{"rank": 1, "id": "ENG-1", "document_id": "ENG-1", "kind": "document", "title": "T", "link": "L",
@@ -344,7 +344,7 @@ fn denied(mode: &str, fully: bool) -> String {
 
 const REFERRAL: &str = "the access desk at https://access.example.invalid/request";
 
-/// Fix round 1, item 2, as Ask says a denial (RFC-002, `apply_acl_answer_guard` and its default messages): when the
+/// As Ask says a denial (`apply_acl_answer_guard` and its default messages): when the
 /// access filter hid every hit, a disclosed mode says so with the operator's referral instead of "No source found";
 /// a partial denial adds Ask's footer line. Silent mode says nothing of it: there, that restricted content exists is
 /// itself not disclosed, though the server still sends the referral.

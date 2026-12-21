@@ -154,7 +154,7 @@ fn nothing_found(reply: &Value) -> String {
     }
 }
 
-/// RFC-002's `access`, said as Ask says it (`apply_acl_answer_guard` and its default messages): when the access filter
+/// The reply's `access` object, said as Ask says it (`apply_acl_answer_guard` and its default messages): when the access filter
 /// hid every hit, a disclosed mode says so, with the count in `disclosed` and the operator's referral. `silent`, and a
 /// mode this client does not know, say nothing: there, that restricted content exists is itself not disclosed.
 fn full_denial(access: &Value) -> Option<String> {
