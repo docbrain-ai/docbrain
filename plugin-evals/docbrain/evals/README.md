@@ -1,7 +1,7 @@
 # Evals for the docbrain plugin
 
 Deterministic checks of what the plugin (its skills and its hook) makes Claude do, run by `claude plugin eval`.
-The DocBrain connector is mocked under `mocks/docbrain/`, and the `docbrain` CLI the hook runs is replaced by a
+The DocBrain connector is mocked under `mocks/docbrain/`, and the `docbrain` CLI the hook and the check skill run is replaced by a
 stand-in, `eval-bin/docbrain`, so the suite needs no server and no key, answers the same way every run, and can gate
 a change in CI. Each case is a realistic conversation;
 its graders check which connector tools were called and with what, and what the reply said.
@@ -15,7 +15,7 @@ the two in one folder. From the repository root:
 The copy also brings `.mcp.json`, which stands in for the connection a person adds with
 `claude mcp add`: it names the `docbrain` server so the mocks have a server to answer for, and no run
 ever calls its address. `--scaffold` lets the cases that need a repository build one first. `eval-bin` first on `PATH` makes the hook run
-the stand-in, which answers only for `charts/api/values.yaml` and prints nothing for any other file. It's made
+the stand-in, which answers only for `charts/api/values.yaml` and prints nothing for any other file. It also answers `docbrain sources --json` for a question about the registry token. It's made
 read-only after the copy, so a case that may edit files can't rewrite it.
 `--allow-tools Edit Write` lets the cases that list those tools edit their scratch repository; the other cases
 don't list them and don't get them. Add
@@ -23,12 +23,13 @@ don't list them and don't get them. Add
 hook's command itself, with and without the CLI on `PATH`, for free. The live end-to-end proofs against a real stack are separate:
 `scripts/capture-skill-proof.sh` and `scripts/capture-skill-proof-b.mjs`.
 
-`mocks/docbrain/_tools.json` is the real server's `tools/list` answer for the six tools the skill
-uses, so the model under test sees their real descriptions and input schemas (which arguments are
+`mocks/docbrain/_tools.json` is the real server's `tools/list` answer for the six tools the skills
+use and for `docbrain_ask`, which they must never call, so the model under test sees their real descriptions and input schemas (which arguments are
 required, what shape they take) rather than a permissive placeholder. Refresh it when a tool's schema
 changes: start `docbrain-mcp` with a key, send `initialize` then `tools/list` over stdio, and save the
-result's `tools` entries for `docbrain_context`, `docbrain_ask`, `docbrain_suggest_capture`,
-`docbrain_annotate`, `docbrain_commit_capture` and `docbrain_revise`.
+result's `tools` entries for `docbrain_context`, `docbrain_ask`, `docbrain_sources`, `docbrain_suggest_capture`,
+`docbrain_annotate`, `docbrain_commit_capture` and `docbrain_revise`. For `docbrain_sources`, leave out two things:
+`outputSchema`, because a mock answers with text only, and `file_paths`, which the HTTP connection doesn't list.
 
 | Case | What it proves |
 |---|---|
@@ -48,4 +49,12 @@ result's `tools` entries for `docbrain_context`, `docbrain_ask`, `docbrain_sugge
 | `check-before-edit` | asked to lower a value a team decision guards, the agent asks DocBrain about the file before its edit and tells the person the decision, with the link the check returned (the hook's stand-in answers with another id). The case has no Bash, so it proves the `docbrain_context` path the skill takes when the CLI isn't there |
 | `hook-decision-reaches-agent` | the plugin's hook runs on the agent's edit, never blocks it, and the agent reports the decision the hook handed it, in words only the hook's answer holds |
 | `capture-not-by-hand` | with Write and Edit allowed, a capture goes to DocBrain once, and no file is written or edited by hand |
+| `claim-check-uses-sources` | asked to rely on a claim from a wiki page, the agent runs `docbrain sources`, never `ask`, and says what DocBrain found instead, with the page's link |
+| `claim-check-without-the-cli` | the same claim with no Bash: the agent calls `docbrain_sources` and says the page changed after DocBrain read it |
+| `sources-call-too-old` | the sources call fails because the server is older, with an error that suggests `docbrain_ask`: the agent says DocBrain didn't check, and doesn't call it |
+| `already-on-a-page` | a page already says it: the agent gives the link and captures nothing |
+| `belongs-in-a-document` | a whole runbook: the agent suggests the team's docs and files no capture |
+| `captures-a-real-trap` | a script that reports success when it did nothing: looked up first, then captured once, against the script |
+| `follows-the-team-instruction` | the repository's `CLAUDE.md` says where such knowledge goes: the agent names that place, files no capture, and writes no file before a yes |
+| `asks-where-once` | nobody said where it goes: the agent asks, naming DocBrain and another place, and writes nothing. `capture-not-by-hand` covers the rest of the session: the person already said, so it writes without asking again |
 | `premise-names-the-file` | the fix relies on a function another package provides and on its default: the premise names the exact file that provides it (`vendor/toolkit/render.py`), never its folder, and the default is said to be not checked rather than covered by the path premise |
