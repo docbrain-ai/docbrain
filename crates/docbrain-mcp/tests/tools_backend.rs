@@ -328,3 +328,22 @@ async fn a_capture_names_its_repository_and_says_public_only_from_the_server() {
         }
     }
 }
+
+/// #522 slice 3 (review M5): the two capture tools send `supersedes` as given, in the capture's body. Mutant
+/// `CaptureToolsDropSupersedes`.
+#[tokio::test]
+async fn the_capture_tools_send_supersedes() {
+    let backend = Recording::ok(json!({"id": ID, "status": "indexed", "warnings": []}));
+    let server = McpServer::with_backend(backend.clone());
+    let list = json!([ID]);
+    for (tool, args) in [
+        ("docbrain_annotate", json!({"file_path": "a.rs", "annotation": "why", "supersedes": list})),
+        ("docbrain_commit_capture", json!({"intent": "why", "supersedes": list})),
+    ] {
+        let before = backend.sent().len();
+        call(&server, tool, args).await;
+        let sent = backend.sent();
+        let capture = sent[before..].iter().find(|r| r.path.as_str() == "/api/v1/fragments").expect("the capture's request");
+        assert_eq!(capture.body.as_ref().expect("a body")["supersedes"], list, "{tool}");
+    }
+}

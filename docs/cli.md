@@ -316,7 +316,9 @@ its check, and the first line of its passage. A check is what DocBrain's code de
 the source, such as a capture's check against the code or a broken claim in a document. A
 source DocBrain didn't check says `not checked` and why: nothing is on record, the read
 failed, or the turn stopped at its time limit. After the sources come the decisions tied to
-the files you named, then one line for each of these:
+the files you named. If a newer decision has overtaken one of them, an `Overtaken by` line
+under it names the newer decision, its date, and its link. Then comes one line for each of
+these:
 
 - Part of your question was removed before the search: a value that looked like a secret, or
   encoded text DocBrain couldn't check. The line shows the question as it was searched.

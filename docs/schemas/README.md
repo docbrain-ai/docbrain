@@ -28,6 +28,10 @@ the caller names. It carries no written answer and no model's judgment. Produced
 `POST /api/v1/sources`, `docbrain sources --json` (the server's reply, byte for byte), and the
 MCP tool `docbrain_sources` (as `structuredContent`). Any tool may produce or consume it.
 
+A decision that a newer decision the caller may read overtook is never one of the sources.
+Each decision tied to the named files lists those newer decisions in `overtaken_by`, which is
+an empty list when none overtook it.
+
 A fact that wasn't read says why, with one of three values: `none_on_record`, `read_failed`,
 or `stopped_at_turn_limit`. A consumer never reads a missing fact as "holds". `found` says
 whether the search ran: `none` means it ran and found nothing readable above the floor, and
