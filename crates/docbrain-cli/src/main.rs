@@ -1712,8 +1712,13 @@ struct AutopilotSummaryResponse {
 struct GapClusterResponse {
     id: String,
     label: String,
-    description: String,
+    /// Nullable on the server (`migrations/014_create_autopilot.sql:8`): a row without one is sent as `null` (#1209).
+    #[serde(default)]
+    description: Option<String>,
     query_count: i32,
+    /// Admin-only on the server: a gap sent to a key below admin has no `sample_queries` at all
+    /// (`skip_serializing_if = "Vec::is_empty"`), so it defaults to empty and prints no Samples line (#1207).
+    #[serde(default)]
     sample_queries: Vec<String>,
     avg_confidence: f32,
     severity: String,
@@ -2245,8 +2250,8 @@ struct CliBlock {
 /// ask deadline stopping the turn, in retrieval or in the synthesis the loop
 /// finishes with — and a truncated answer that looks exactly like a complete
 /// one is the failure this whole change exists to prevent. (The loop stopping
-/// on a repeated tool call is recorded at `info`, which renders no block, so it
-/// never reaches this paint.)
+/// on a repeated tool call is recorded at `info`: a plain line the server
+/// places after the answer, never painted.)
 ///
 /// Colour is gated by the caller via `stdout_colour_enabled`, so a pipe, a
 /// `NO_COLOR` environment or `TERM=dumb` gets the plain text unchanged.
@@ -2268,7 +2273,7 @@ fn block_text_coloured(block: &CliBlock, colour: bool) -> Option<String> {
     // whole one are otherwise identical bytes in a terminal. It is still the one
     // other severity that means "read this differently"; `memory` and
     // `unconnected` remain plain. A loop that stopped early is NOT one of these:
-    // that note is recorded at `info`, and only `degraded` becomes a block.
+    // that note is recorded at `info` and prints plain, after the answer.
     if colour && matches!(block.severity.as_deref(), Some("stale") | Some("degraded")) {
         return Some(format!("\x1b[38;5;208m{}\x1b[0m", block.text));
     }
@@ -6311,7 +6316,9 @@ async fn autopilot_gaps(server_url: &str, limit: i64, api_key: Option<&str>) -> 
 
         println!("  {}. [{}] {} ({} queries, avg confidence: {:.2})",
             i + 1, severity_colored, gap.label, gap.query_count, gap.avg_confidence);
-        println!("     {}", gap.description);
+        if let Some(description) = gap.description.as_deref().filter(|d| !d.is_empty()) {
+            println!("     {}", description);
+        }
 
         if !gap.sample_queries.is_empty() {
             let samples: Vec<String> = gap.sample_queries.iter().take(3)
@@ -8143,6 +8150,90 @@ mod tests {
         assert_eq!(parsed.key, "k");
     }
 
+    /// The gap the server sends a key below admin (#1207): docbrain-server's `GapClusterResponse`
+    /// flattens `GapClusterPublic` and leaves out `sample_queries` and `top_feedback_notes`,
+    /// which are always empty for a non-admin. Before the fix every viewer and editor got
+    /// "missing field `sample_queries`". Synthetic values; the keys are the server's.
+    #[test]
+    fn a_gap_without_its_admin_only_fields_parses() {
+        let from_server = serde_json::json!([{
+            "id": "6f1c9c4e-0000-4000-8000-0000000000a1",
+            "label": "Rotating the signing key",
+            "description": "Questions about rotating the release signing key.",
+            "query_count": 4,
+            "avg_confidence": 0.31,
+            "severity": "high",
+            "status": "open",
+            "gap_type": "missing_doc",
+            "unique_users": 3,
+            "negative_ratio": 0.5,
+            "created_at": "2026-12-01T10:00:00Z",
+            "updated_at": "2026-12-18T10:00:00Z",
+            "trend": "recurring",
+            "category": "Security",
+            "parent_category": "Operations",
+            "target_needs_human_pick": false,
+            "owner_state": "attribution_off",
+            "owner_gate_open": false
+        }]);
+        let gaps: Vec<super::GapClusterResponse> =
+            serde_json::from_value(from_server).expect("a non-admin's gap must parse");
+        assert_eq!(gaps.len(), 1);
+        assert_eq!(gaps[0].label, "Rotating the signing key");
+        assert!(gaps[0].sample_queries.is_empty());
+    }
+
+    /// An admin's gap carries the askers' questions, and the CLI keeps them.
+    #[test]
+    fn an_admins_gap_keeps_its_sample_queries() {
+        let from_server = serde_json::json!({
+            "id": "6f1c9c4e-0000-4000-8000-0000000000a2",
+            "label": "Rotating the signing key",
+            "description": "Questions about rotating the release signing key.",
+            "query_count": 4,
+            "avg_confidence": 0.31,
+            "severity": "high",
+            "status": "open",
+            "sample_queries": ["how do I rotate the signing key", "where is the signing key kept"],
+            "owner_gate_open": false
+        });
+        let gap: super::GapClusterResponse =
+            serde_json::from_value(from_server).expect("an admin's gap must parse");
+        assert_eq!(gap.sample_queries, vec!["how do I rotate the signing key", "where is the signing key kept"]);
+    }
+
+    /// A gap row's `description` column is nullable, and the server sends `null` for a row
+    /// without one (#1209). Before the fix the decode failed for every role. Synthetic values.
+    #[test]
+    fn a_gap_with_a_null_or_missing_description_parses() {
+        let with_null = serde_json::json!({
+            "id": "6f1c9c4e-0000-4000-8000-0000000000a3",
+            "label": "Rotating the signing key",
+            "description": null,
+            "query_count": 4,
+            "avg_confidence": 0.31,
+            "severity": "high",
+            "status": "open"
+        });
+        let gap: super::GapClusterResponse =
+            serde_json::from_value(with_null).expect("a gap with a null description must parse");
+        assert_eq!(gap.label, "Rotating the signing key");
+        assert!(gap.description.is_none());
+
+        let without = serde_json::json!({
+            "id": "6f1c9c4e-0000-4000-8000-0000000000a4",
+            "label": "Rotating the signing key",
+            "query_count": 4,
+            "avg_confidence": 0.31,
+            "severity": "high",
+            "status": "open"
+        });
+        let gap: super::GapClusterResponse =
+            serde_json::from_value(without).expect("a gap with no description must parse");
+        assert_eq!(gap.label, "Rotating the signing key");
+        assert!(gap.description.is_none());
+    }
+
     use super::*;
 
     // ── Output policy (ProgressStyle::decide) ─────────────────────────
@@ -9183,7 +9274,7 @@ mod tests {
         // its empty text, so a whitelist of the two known kinds leaves the
         // whole file green. This drives the composition site instead.
         //
-        // MCP pins the same property through `leading_lines` and web through
+        // MCP pins the same property through `block_lines` and web through
         // the component — a surface's unknown-kind test must reach its
         // RENDERER, or it guards the one place nobody would break.
         let resp: AskResponse = serde_json::from_value(serde_json::json!({
@@ -9247,6 +9338,34 @@ mod tests {
         let a = out.find("alpha").expect("answer present");
         let w = out.find("beta").expect("warning present");
         assert!(a < w, "the CLI re-ordered the server's blocks: {out}");
+    }
+
+    /// #836, R786-10 (5): every warning the server sends, from the fixture the server's own
+    /// `blocks_of` is pinned to (`docbrain-mcp/tests/fixtures/answer_blocks.json`), is printed once,
+    /// in the server's order: the `info` note it places after the answer comes after it.
+    #[test]
+    fn every_warning_in_the_shared_fixture_prints_once_in_the_servers_order() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docbrain-mcp/tests/fixtures/answer_blocks.json");
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let fixture: serde_json::Value = serde_json::from_str(&text).expect("the fixture parses");
+        let resp: AskResponse = serde_json::from_value(serde_json::json!({
+            "answer": fixture["answer"],
+            "blocks": fixture["blocks"]
+        }))
+        .expect("parse");
+        let out = render_blocks(&resp).expect("blocks present");
+        let mut prev: Option<usize> = None;
+        for b in fixture["blocks"].as_array().expect("blocks") {
+            let line = b["text"].as_str().expect("text");
+            assert_eq!(out.matches(line).count(), 1, "printed once: {line}\n---\n{out}");
+            let at = out.find(line).expect("present");
+            assert!(prev.is_none_or(|p| at > p), "the server's order: {line}\n---\n{out}");
+            prev = Some(at);
+        }
+        let answer_at = out.find("the answer text").expect("the answer");
+        let info_at = out.find("same result twice").expect("the info note");
+        assert!(info_at > answer_at, "the info note follows the answer: {out}");
     }
 
     #[test]

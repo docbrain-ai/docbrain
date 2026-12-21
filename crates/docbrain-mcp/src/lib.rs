@@ -330,6 +330,10 @@ fn tool_error(text: &str) -> Value {
 /// (no source has a listing, or the pass is off). None of them is a verdict, and
 /// reporting a verdict that was never computed is the exact failure
 /// `Answer::verification` being an `Option` exists to prevent.
+///
+/// The server's own table of these sentences is `claim_verifier::reader_lines` in
+/// docbrain-core, which this crate cannot depend on; both are tested on one fixture,
+/// `tests/fixtures/verification_lines.json` (#836).
 fn verification_lines(response: &Value) -> (String, String) {
     let Some(v) = response.get("verification") else {
         return (String::new(), String::new());
@@ -415,33 +419,42 @@ fn answer_page_line(response: &Value) -> Option<String> {
         .then(|| format!("\n\nAnswer page: {url}"))
 }
 
-/// Everything the server wants shown before the answer, in the server's order.
+/// Everything the server sends besides the answer, in the server's order, split where the answer
+/// block stands: `(before, after)`, ready to print on either side of the answer.
 ///
-/// Reads `blocks` and never matches on `kind`: a kind this build has never heard
-/// of still reaches the host, because the server decides what the reader needs.
-/// Falls back to `stale_claims` when `blocks` is absent, so an older server
-/// keeps working.
-fn leading_lines(response: &Value) -> String {
+/// Reads `blocks` and matches on `kind` only to find the answer: a kind this build has never heard
+/// of still reaches the host, because the server decides what the reader needs, and its place in
+/// the array decides where (#836: an `info` note follows the answer). With no answer block, every
+/// line goes before. Falls back to `stale_claims` when `blocks` is absent, so an older server keeps
+/// working.
+fn block_lines(response: &Value) -> (String, String) {
     if let Some(blocks) = response.get("blocks").and_then(|v| v.as_array()) {
-        let lines: Vec<&str> = blocks
-            .iter()
-            .filter(|b| b.get("kind").and_then(|k| k.as_str()) != Some("answer"))
-            .filter_map(|b| b.get("text")?.as_str())
-            .filter(|s| !s.is_empty())
-            .collect();
-        if lines.is_empty() {
-            return String::new();
+        let mut before: Vec<&str> = Vec::new();
+        let mut after: Vec<&str> = Vec::new();
+        let mut past_answer = false;
+        for b in blocks {
+            if b.get("kind").and_then(|k| k.as_str()) == Some("answer") {
+                past_answer = true;
+                continue;
+            }
+            match b.get("text").and_then(|t| t.as_str()) {
+                Some(text) if !text.is_empty() && past_answer => after.push(text),
+                Some(text) if !text.is_empty() => before.push(text),
+                _ => {}
+            }
         }
-        return format!("{}\n\n", lines.join("\n"));
+        let before = if before.is_empty() { String::new() } else { format!("{}\n\n", before.join("\n")) };
+        let after = if after.is_empty() { String::new() } else { format!("\n\n{}", after.join("\n")) };
+        return (before, after);
     }
     let Some(claims) = response.get("stale_claims").and_then(|v| v.as_array()) else {
-        return String::new();
+        return (String::new(), String::new());
     };
     let notes: Vec<&str> = claims.iter().filter_map(|c| c.get("note")?.as_str()).collect();
     if notes.is_empty() {
-        return String::new();
+        return (String::new(), String::new());
     }
-    format!("{}\n\n", notes.join("\n"))
+    (format!("{}\n\n", notes.join("\n")), String::new())
 }
 
 impl McpServer<HttpBackend> {
@@ -935,8 +948,8 @@ impl<B: Backend> McpServer<B> {
         let sources = source_lines(&response);
 
         let (verdict_before, verdict_after) = verification_lines(&response);
-        let leading = leading_lines(&response);
-        let mut text = format!("{leading}{verdict_before}{answer}");
+        let (leading, trailing) = block_lines(&response);
+        let mut text = format!("{leading}{verdict_before}{answer}{trailing}");
         if !sources.is_empty() {
             text.push_str("\n\nSources:\n");
             text.push_str(&sources.join("\n"));
@@ -978,10 +991,10 @@ impl<B: Backend> McpServer<B> {
         let sources = source_lines(&response);
 
         let (verdict_before, verdict_after) = verification_lines(&response);
-        let leading = leading_lines(&response);
+        let (leading, trailing) = block_lines(&response);
         // Above the header, not below it: mid-incident, a reader acts on the
         // first line and this one says not to trust part of what follows.
-        let mut text = format!("{leading}{verdict_before}**INCIDENT RESPONSE**\n\n{}", answer);
+        let mut text = format!("{leading}{verdict_before}**INCIDENT RESPONSE**\n\n{answer}{trailing}");
         if !sources.is_empty() {
             text.push_str("\n\nRunbooks & Sources:\n");
             text.push_str(&sources.join("\n"));
@@ -1431,7 +1444,7 @@ impl<B: Backend> McpServer<B> {
     /// `docbrain_context` — what the organisation knows about these paths.
     ///
     /// Renders the server's blocks in the server's order and never filters by
-    /// `kind`, for the same reason `leading_lines` does not: the server decides
+    /// `kind`, for the same reason `block_lines` does not: the server decides
     /// what the reader needs, and a client that drops what it does not
     /// recognise loses signal the day a kind is added.
     ///

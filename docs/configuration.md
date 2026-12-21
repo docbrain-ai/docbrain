@@ -1708,6 +1708,67 @@ share a name:
 first successful probe completes. Status surfaces in the admin detail endpoint
 as `pending` -> `ok` (or `failed` / `requires_probe_user`).
 
+### Reads that follow a read (`follow_ups`)
+
+In a manifest's `meta_gateway` block, `follow_ups` lists reads that DocBrain
+makes after a successful read of a given target. Each entry names the read it
+follows (`after`), the read to make (`target`) and that read's arguments
+(`args`). The answer loop makes them at the start of its next round, and only
+while the loop has time left. A turn makes at most four, shared by all its
+rounds, so follow-ups due in an earlier round take the places first. When more
+are due at once than there are places left, every read's first follow-up goes
+before any read's second, and between two reads the one made first goes first.
+So the list order holds only among the follow-ups of one read. A follow-up left
+out is not made later in the turn, and the answer does not say that it was left
+out. A follow-up's own result never starts another follow-up. The target goes
+through the gateway's read-only check like any other call.
+
+A string in `args` can hold placeholders:
+
+- `{path}` reads the result of the `after` read, as a dotted path: `{key}`,
+  `{fields.parent.key}`.
+- `{call.name}` reads the argument `name` of the `after` call itself.
+- `|int` at the end, as in `{call.pullNumber|int}`, sends the value as a
+  number. The placeholder must then be the whole string.
+
+When `{call.name}` is the whole string, the value is sent as the call had it: a
+string unchanged, a number as text. Inside a longer string, and for any result
+path, a value is used only when it is 1 to 128 letters, digits, `.`, `_`, `:` or
+`-`. A follow-up is not sent when a placeholder has no value, when the value is
+a list or an object, or when the follow-up would repeat the call it follows.
+`{call.name}` never reads a value the deployment supplied through
+`argument_values`. Because `call.` always means the call, a result field named
+`call` can be read only as a bare `{call}`.
+
+A follow-up is also made after a read that found nothing. When a result is not
+JSON, such as a diff or plain text, a result path finds nothing in it: a
+follow-up that needs a value from the result is not made, and one that reads
+only the call still is.
+
+This example uses placeholder backend and tool names. Check each tool's argument
+names in your gateway before you declare it:
+
+```yaml
+meta_gateway:
+  # search_tool, describe_tool, invoke_tool, read_only_proof ...
+  follow_ups:
+    # After a pull request is read: chat messages that mention it, newest first.
+    - after: { backend: code-host, tool: pull_request_read }
+      target: { backend: chat, tool: search_messages }
+      args: { query: '{call.pullNumber}', sort: timestamp, sort_dir: desc }
+    # After a pull request is read: the files it changed.
+    - after: { backend: code-host, tool: pull_request_read }
+      target: { backend: code-host, tool: pull_request_read }
+      args: { method: get_files, owner: '{call.owner}', repo: '{call.repo}', pullNumber: '{call.pullNumber|int}' }
+    # After a code search: the pull requests that match the same words, latest first.
+    - after: { backend: code-host, tool: search_code }
+      target: { backend: code-host, tool: search_pull_requests }
+      args: { query: '{call.query}', sort: updated, order: desc }
+```
+
+A DocBrain release older than this one does not know `{call.name}` and leaves
+such a follow-up out, so the same manifest can be rolled back.
+
 ### Rootly on-call shim
 
 The `rootly` manifest is served by an internal shim that exposes two read-only

@@ -102,7 +102,7 @@ SLA policies define deadlines for documentation activities. They can be set glob
 
 **API:**
 ```bash
-# List all SLA policies
+# List the SLA policies. A key limited to some spaces gets the default policy and its own spaces' policies.
 GET /api/v1/governance/slas
 
 # Set default SLA policy

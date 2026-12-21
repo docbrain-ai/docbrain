@@ -366,3 +366,130 @@ async fn context_names_the_servers_checked_paths_not_the_requests() {
         "must echo the server's checked_paths, not the request's file_paths: {text}"
     );
 }
+
+// ── #836 / #790: every warning reaches every reader, from one list ──────────
+//
+// R786-10 (5): every warning DocBrain returns appears in what the person finally reads. The
+// fixtures are shared: docbrain-core pins `answer_blocks.json` to what its `blocks_of` sends and
+// `verification_lines.json` to its `claim_verifier::reader_lines`, since this crate cannot depend
+// on docbrain-core.
+
+fn shared_fixture(name: &str) -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// The server's blocks for one answer that drives every producer once, with a kind and a severity
+/// this build has never heard of on each side of the answer. Returns the body, the answer, and the
+/// texts the server placed before and after the answer block, in its order. The fixture's array is
+/// not in kind order (a warning follows the answer), so a renderer that sorts by kind fails.
+fn every_warning_body() -> (Value, String, Vec<String>, Vec<String>) {
+    let fixture = shared_fixture("answer_blocks.json");
+    let mut blocks = fixture["blocks"].as_array().expect("blocks").clone();
+    let at = blocks.iter().position(|b| b["kind"] == "answer").expect("an answer block");
+    let invented = |text: &str| json!({ "kind": "invented-kind", "text": text, "severity": "invented-severity" });
+    blocks.insert(at + 1, invented("an invented line after the answer"));
+    blocks.insert(0, invented("an invented line before the answer"));
+    let at = at + 1;
+    let text_of = |b: &Value| b["text"].as_str().expect("text").to_string();
+    let before: Vec<String> = blocks[..at].iter().map(text_of).collect();
+    let after: Vec<String> = blocks[at + 1..].iter().map(text_of).collect();
+    assert!(!after.is_empty() && !before.is_empty(), "the fixture has lines on both sides");
+    let answer = fixture["answer"].as_str().expect("answer").to_string();
+    (json!({ "answer": answer, "sources": [], "blocks": blocks }), answer, before, after)
+}
+
+/// Each line once; `before` above `answer_at` and `after` below it, each in the server's order.
+fn assert_placed(text: &str, answer_at: usize, before: &[String], after: &[String]) {
+    let mut prev: Option<usize> = None;
+    for line in before.iter().chain(after) {
+        assert_eq!(text.matches(line.as_str()).count(), 1, "said once: {line}\n---\n{text}");
+        let at = text.find(line.as_str()).expect("present");
+        assert!(prev.is_none_or(|p| at > p), "the server's order: {line}\n---\n{text}");
+        prev = Some(at);
+    }
+    for line in before {
+        assert!(text.find(line.as_str()).expect("present") < answer_at, "above the answer: {line}\n---\n{text}");
+    }
+    for line in after {
+        assert!(text.find(line.as_str()).expect("present") > answer_at, "below the answer: {line}\n---\n{text}");
+    }
+}
+
+/// Every warning the server sends reaches the host once, in the server's order: what it placed
+/// before the answer above it, what it placed after the answer (an `info` note, a kind this build
+/// does not know) below it.
+#[tokio::test]
+async fn every_warning_in_the_shared_fixture_reaches_the_host_in_the_servers_order() {
+    let (body, answer, before, after) = every_warning_body();
+    let (_c, url) = spawn_mock(body).await;
+    let text = call_tool(&url, "docbrain_ask", json!({"question": "q"})).await;
+    let answer_at = text.find(answer.as_str()).expect("answer present");
+    assert_eq!(text.matches(answer.as_str()).count(), 1, "the answer once: {text}");
+    assert_placed(&text, answer_at, &before, &after);
+}
+
+/// A text-less block after the answer adds no blank line, as one before it adds none
+/// (`empty_blocks_add_no_blank_lines`): the line after the answer is printed only when there is one.
+#[tokio::test]
+async fn an_empty_block_after_the_answer_adds_nothing() {
+    let (_c, url) = spawn_mock(json!({
+        "answer": "All current.",
+        "blocks": [
+            { "kind": "answer", "text": "All current." },
+            { "kind": "warning", "text": "", "severity": "info" }
+        ]
+    }))
+    .await;
+    let text = call_tool(&url, "docbrain_ask", json!({"question": "q"})).await;
+    assert_eq!(text, "All current.", "a text-less block leaked whitespace: {text:?}");
+}
+
+/// The incident message says the same, around its header and answer.
+#[tokio::test]
+async fn every_warning_in_the_shared_fixture_reaches_the_incident_message() {
+    let (body, answer, before, after) = every_warning_body();
+    let (_c, url) = spawn_mock(body).await;
+    let text = call_tool(&url, "docbrain_incident", json!({"description": "pods crashlooping"})).await;
+    let header = text.find("**INCIDENT RESPONSE**").expect("header present");
+    let answer_at = text.find(answer.as_str()).expect("answer present");
+    assert!(header < answer_at, "{text}");
+    assert_placed(&text, answer_at, &before, &after);
+    for line in &before {
+        assert!(text.find(line.as_str()).expect("present") < header, "above the header: {line}\n---\n{text}");
+    }
+}
+
+/// #836 decision 4: the claim check says the shared sentences for every verdict, and nothing when
+/// it is off; `claim_verifier::reader_lines` in docbrain-core is tested on the same file.
+#[tokio::test]
+async fn the_claim_check_says_the_shared_sentences() {
+    let fixture = shared_fixture("verification_lines.json");
+    let cases = fixture["cases"].as_array().expect("cases");
+    assert!(cases.len() >= 8, "every verdict, both nouns, and off: {}", cases.len());
+    for case in cases {
+        let name = case["case"].as_str().expect("case name");
+        let mut body = json!({ "answer": "THE ANSWER", "sources": [] });
+        if !case["verification"].is_null() {
+            body["verification"] = case["verification"].clone();
+        }
+        let (_c, url) = spawn_mock(body).await;
+        let text = call_tool(&url, "docbrain_ask", json!({"question": "q"})).await;
+        let lines = |key: &str| -> Vec<String> {
+            case[key]
+                .as_array()
+                .expect("a list of sentences")
+                .iter()
+                .map(|s| s.as_str().expect("a sentence").to_string())
+                .collect()
+        };
+        let (before, after) = (lines("before"), lines("after"));
+        let want = format!(
+            "{}THE ANSWER{}",
+            if before.is_empty() { String::new() } else { format!("{}\n\n", before.join("\n")) },
+            if after.is_empty() { String::new() } else { format!("\n\n{}", after.join("\n")) },
+        );
+        assert_eq!(text, want, "{name}");
+    }
+}

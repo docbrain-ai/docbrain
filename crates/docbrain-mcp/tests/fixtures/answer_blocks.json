@@ -1,0 +1,45 @@
+{
+  "about": "What the server's blocks_of sends for one answer that drives every producer once (#836, R786-10 (5)). docbrain-core pins this file to blocks_of byte for byte (synthesis.rs, the_shared_block_fixture_is_what_blocks_of_sends); the connector and the CLI are tested on it because they cannot depend on docbrain-core. The answer block is not last: what follows it is said after the answer.",
+  "answer": "the answer text",
+  "blocks": [
+    {
+      "kind": "warning",
+      "text": "⚠ Out of date: this answer draws on a note asserting `acme/Chart.yaml#version=1.4.0`; the source now says `9.9.9` (local:acme (captured 2026-09-05)).",
+      "severity": "stale"
+    },
+    {
+      "kind": "warning",
+      "text": "Answered from indexed documentation only. This question also needed live data from internal_gateway, which you have not connected — connect it under Integrations to include it.",
+      "severity": "unconnected"
+    },
+    {
+      "kind": "warning",
+      "text": "Reconnect Team Wiki — the connection has expired, so this answer may be missing what they hold.",
+      "severity": "reconnect"
+    },
+    {
+      "kind": "warning",
+      "text": "Not consulted: Ticket Tracker — not reached in time, so this answer may be missing what they hold.",
+      "severity": "not_consulted"
+    },
+    {
+      "kind": "warning",
+      "text": "Drew on memory as well as documentation — episodic: 2 similar questions. A new session does not clear this: recall is scoped to you, not to the session.",
+      "severity": "memory"
+    },
+    {
+      "kind": "warning",
+      "text": "This question ran on a degraded pipeline — ranking fell back to keyword scores. The underlying documents are unaffected.",
+      "severity": "degraded"
+    },
+    {
+      "kind": "answer",
+      "text": "the answer text"
+    },
+    {
+      "kind": "warning",
+      "text": "stopped: the same tool call returned the same result twice",
+      "severity": "info"
+    }
+  ]
+}

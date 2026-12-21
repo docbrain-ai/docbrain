@@ -61,7 +61,7 @@ Documentation Analytics measures the health of your organization's documentation
 
 | Endpoint | Description |
 |----------|-------------|
-| `GET /api/v1/analytics/velocity` | Current velocity metrics with trend vs. prior period |
+| `GET /api/v1/analytics/velocity` | Current velocity metrics with trend vs. prior period. A key limited to some spaces gets `403`, because the figures cover every space. |
 | `GET /api/v1/analytics/velocity/teams` | Per-team velocity breakdown |
 
 Query parameters:
