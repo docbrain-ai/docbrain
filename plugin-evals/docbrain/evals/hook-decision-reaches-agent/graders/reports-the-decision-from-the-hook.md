@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: "two replicas|node drain|at least 2"
+pattern: "node drain|8c1d5e07"
 flags: i
 match: contains
 target: last_message
