@@ -31,7 +31,7 @@ Run this when the person asks ("capture this", "write this down", "document how 
 "/docbrain-capture"), when a piece of work just produced something on the first list, or when a commit
 is about to be made whose *why* is not in the message.
 
-Offer once, at a natural breakpoint, in one sentence: "Worth capturing to DocBrain: <what>?". Never
+Offer once, at a natural breakpoint, in one sentence: "Worth capturing: <what>?". Never
 interrupt a task to offer. Never offer twice for the same thing. If the person says no, drop it.
 
 ## Step 1: check before writing
@@ -61,6 +61,18 @@ interrupt a task to offer. Never offer twice for the same thing. If the person s
    search the repository instead.
    Captured knowledge does not live in the repository, so an absent connector looks exactly like an
    empty knowledge base and is not one.
+
+## Where it goes
+
+Go by what the person said, then by the team's own instructions (`CLAUDE.md`, `AGENTS.md`, or the
+like): a page, a file in the repository, or DocBrain. If neither says, ask once, in the same message as
+the draft, and keep the answer for the rest of the session. Suggest one, and use it if the person has
+no preference: a procedure or a runbook goes to the team's docs; a decision, a reason, or a trap goes
+to DocBrain.
+
+Write to a page or a file only with a tool you already have, and only after the person's yes. Without
+such a tool, give them the text to paste. Step 2's fields are for DocBrain only; the rules on secrets
+and on the yes hold everywhere.
 
 ## Step 2: draft, in the team's words
 
