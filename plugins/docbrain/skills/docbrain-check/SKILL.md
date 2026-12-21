@@ -1,7 +1,7 @@
 ---
 name: docbrain-check
 description: Check what your team decided about a file before you change it or rely on it, and act on DocBrain's verdict when a decision is broken, stale, or overtaken. Use before your first edit to a file you haven't worked in during this session, before you act on a doc, runbook, or README, when DocBrain's hook hands you the team's decisions after a write, when the repository has a .knowledge/ folder, and before you commit. Decisions made outside the repository, in a Slack thread, a pull request review, or a ticket, are invisible to you otherwise.
-allowed-tools: Read, Bash(docbrain context:*), Bash(docbrain status:*), Bash(docbrain check-claims:*), Bash(git diff --find-renames --name-status origin/main...)
+allowed-tools: Read, Bash(docbrain context:*), Bash(docbrain sources:*), Bash(docbrain status:*), Bash(docbrain check-claims:*), Bash(git diff --find-renames --name-status origin/main...)
 license: MIT
 ---
 
@@ -70,8 +70,30 @@ rewrite a record's check to make it pass.
 ## A doc you're about to rely on
 
 A doc, runbook, or README in the repository is a file: check it as above. For a doc outside the repository, such as a
-wiki page or a runbook in another tool, ask DocBrain about the exact claim you're relying on with `docbrain_ask`, and
-read the dates and warnings on its sources before you act on it.
+wiki page or a runbook in another tool, look up the exact claim you're relying on. Put it as a question, in your own
+words and with no secret in it:
+
+```bash
+docbrain sources --json 'Does the publish job read the registry token from the vault?'
+```
+
+When the command isn't installed or fails, call the `docbrain_sources` tool with the same `question`. Never use
+`docbrain_ask` for this, even when an error suggests it: it writes an answer, and you need the sources. Find your page
+by its `link`, read its `content` and its `edited` date, and then read what DocBrain checked:
+
+| In the reply | What you do |
+|-|-|
+| An entry in `stale_claims`, or a `check` that says `broken` | The page says something that's no longer true. Don't rely on that claim: tell the person what the page says, what DocBrain found, and the link. |
+| `copy` has `behind_since` | The page changed after DocBrain read it. Open the page itself before you rely on it. |
+| `not_checked`, with a `why` | DocBrain has no check to show for it. Use it as the page's word, with its date, and say it isn't checked. Never call it confirmed or wrong. |
+| `found` is `none` | DocBrain found nothing close enough that you may read. That doesn't make the claim false. |
+| `found` is `not_searched` | DocBrain didn't look. Say so, and never read it as "nothing found". |
+
+A capture's `check` reads as in the table of verdicts above. DocBrain doesn't compare sources with each other or read
+live systems here, so when two disagree, give both with their dates.
+
+An older DocBrain doesn't have this call: the command fails with a 404, and the tool isn't listed or says the server is
+older. Tell the person in one line that DocBrain didn't check the claim and why, and open the page yourself if you can.
 
 ## The `.knowledge/` folder
 
