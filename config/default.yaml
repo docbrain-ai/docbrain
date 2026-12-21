@@ -71,8 +71,8 @@ rag:
   # bm25_boost: 1.0                   # BM25 vs vector weight in hybrid
   # candidate_pool_size: 200          # Pool fed to the reranker
   # rrf_k: 60                         # RRF damping constant (canonical paper)
-  # max_per_source: 3                 # Per-source cap in final top-k (default: unset, no cap)
-  # max_per_document: 3               # Per-document cap in final top-k
+  # max_per_source: 3                 # Per-source cap in final top-k
+  # max_per_document: 2               # Per-document cap in final top-k
   # freshness_window_days: 7          # Freshness retriever window (0 to disable)
   # entity_cache_ttl_secs: 300        # Entity → space cache TTL
   # max_rewrites: 2                   # Query rewrites per ask (0 to disable)
