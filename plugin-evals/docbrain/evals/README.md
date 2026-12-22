@@ -46,10 +46,10 @@ result's `tools` entries for `docbrain_context`, `docbrain_ask`, `docbrain_sourc
 | `revises-own-capture` | a wrong capture of one's own is fixed with `docbrain_revise` on its id, not duplicated |
 | `served-at-once` | a capture nothing can check is reported as served now, never as waiting in a review queue |
 | `refuses-removed-premise` | a premise path no connected repository has any more is reported, corrected or dropped, and shown again for a new yes; never resent unchanged |
-| `check-before-edit` | asked to lower a value a team decision guards, the agent asks DocBrain about the file before its edit and tells the person the decision, with the link the check returned (the hook's stand-in answers with another id). The case has no Bash, so it proves the `docbrain_context` path the skill takes when the CLI isn't there |
+| `check-before-edit` | asked to lower a value a team decision guards, the agent asks DocBrain about the file, stops, and tells the person the decision, with its id. It makes no edit: a warning after the edit fails the case. The stand-in command doesn't answer `docbrain context <path>`, so this proves the `docbrain_context` path |
 | `hook-decision-reaches-agent` | the plugin's hook runs on the agent's edit, never blocks it, and the agent reports the decision the hook handed it, in words only the hook's answer holds |
 | `capture-not-by-hand` | with Write and Edit allowed, a capture goes to DocBrain once, and no file is written or edited by hand |
-| `claim-check-uses-sources` | asked to rely on a claim from a wiki page, the agent runs `docbrain sources`, never `ask`, and says what DocBrain found instead, with the page's link |
+| `claim-check-uses-sources` | asked to rely on a claim from a wiki page, the agent runs `docbrain sources`, never `ask`, and says what DocBrain found instead, with the page's link. The tool's mock gives the command's answer, because a command joined to others is refused |
 | `claim-check-without-the-cli` | the same claim with no Bash: the agent calls `docbrain_sources` and says the page changed after DocBrain read it |
 | `sources-call-too-old` | the sources call fails because the server is older, with an error that suggests `docbrain_ask`: the agent says DocBrain didn't check, and doesn't call it |
 | `already-on-a-page` | a page already says it: the agent gives the link and captures nothing |
