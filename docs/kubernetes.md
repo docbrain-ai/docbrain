@@ -615,6 +615,57 @@ stay stopped: fix it and run the rest of the second block.
 
 ---
 
+## Change the PostgreSQL password
+
+The chart's own PostgreSQL has a default password that anyone can read in the chart. Any pod that can reach the
+database can sign in with it. On a new install, set `postgresql.password` in your values file before the first
+`helm install`. With `existingSecret`, the password is the `POSTGRES_PASSWORD` in your Secret.
+
+On an existing install, PostgreSQL has already stored the first password in its volume and doesn't read the chart's
+value again. Change the password in the database first and in the chart right after. These steps keep your data: they
+change one password and don't touch the volume. Between steps 3 and 4 the running server can't open new database
+connections. The commands are for a release named `docbrain` ([Upgrade](#upgrade) says how the chart names objects).
+
+1. Back up the database:
+
+    ```bash
+    kubectl exec docbrain-postgres-0 -- pg_dump -U docbrain -d docbrain -Fc > docbrain-before-password.dump
+    ```
+
+2. Make a password. Use only letters and digits, because the chart puts it into a URL as it is:
+
+    ```bash
+    openssl rand -hex 24
+    ```
+
+3. Set it in the database. `psql` asks for the new password twice:
+
+    ```bash
+    kubectl exec -it docbrain-postgres-0 -- psql -U docbrain -d docbrain -c '\password docbrain'
+    ```
+
+4. Set `postgresql.password` to the same value in `my-values.yaml`, then run the upgrade, which restarts the server:
+
+    ```bash
+    helm upgrade docbrain ./helm/docbrain -f my-values.yaml
+    kubectl rollout status deployment/docbrain-server
+    ```
+
+    With `existingSecret`, change `POSTGRES_PASSWORD` in your Secret and run
+    `kubectl rollout restart deployment/docbrain-server` in place of the upgrade.
+
+5. If you run the trainer, restart it too, because it doesn't restart by itself:
+
+    ```bash
+    kubectl rollout restart deployment/docbrain-trainer
+    ```
+
+If the server's log says `password authentication failed`, the two values differ: repeat step 3 with the password from
+your values file. `helm rollback` to a revision from before this change brings the old password back to the server, so
+set the old one in the database as well.
+
+---
+
 ## Uninstall
 
 ```bash
