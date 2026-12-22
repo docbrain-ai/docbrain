@@ -126,9 +126,8 @@ How a purge works, scheduled or manual:
    holds it, because it would go on answering questions.
 
 A minute after the server starts, and at the start of every purge, DocBrain also clears the graph text and the
-answers that still name a document or capture that no longer exists: one purged before the release that brought
-this (#798 in the changelog), or purged by an older server during a rolling update. It works in small batches; a
-batch that fails is tried again a minute later.
+answers that still name a document or capture that no longer exists: one purged before 1.7.0, or purged by an older
+server during a rolling update. It works in small batches; a batch that fails is tried again a minute later.
 
 What a purge does not reach:
 
@@ -147,14 +146,14 @@ What a purge does not reach:
 
 Rows recorded before a release are reached only in part:
 
-- Before #798: an answer keeps what it took beyond the documents it retrieved, such as an earlier answer it used as
+- Before 1.7.0: an answer keeps what it took beyond the documents it retrieved, such as an earlier answer it used as
   background. Graph text in rows from then that came from documents the row's sources never named stays, and so
   does that text where later answers carried it into newer rows, because nothing links it to the purged document.
-- Before #765: an answer made from a document an earlier purge removed keeps its text, since nothing recorded which
+- Before 1.6.6: an answer made from a document an earlier purge removed keeps its text, since nothing recorded which
   documents those purges removed. A turn the asker left after the answer was shown recorded no documents, so no
   purge finds it, and it stays until the episode itself is pruned. A turn stopped at the time limit after text was
   shown says "stopped" on its answer page, not "erased", once a purge erases it.
-- During the rolling update to #798: an answer a newer server stored that knows a document an older server purged
+- During the rolling update to 1.7.0: an answer a newer server stored that knows a document an older server purged
   only through an earlier answer it took keeps that text.
 
 ---
