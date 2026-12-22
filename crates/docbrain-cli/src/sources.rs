@@ -1,0 +1,293 @@
+// SPDX-License-Identifier: MIT
+//! `docbrain sources`: what DocBrain holds on a question, for an agent or a person who checks the sources themselves
+//! (#1201, R786-29). It asks `POST /api/v1/sources` and shows the reply (`docs/schemas/sources.v1.json`): the ranked
+//! sources and the facts the server's code decides about each, with no written answer. `--json` writes the server's
+//! body byte for byte, never decoded into a struct and written again, which would drop a field this client does not
+//! know (the `ask --json` drop, review §A1).
+
+use std::io::Write;
+
+use anyhow::{Context, Result};
+use serde_json::{Value, json};
+
+/// The most characters of a passage's first line the text form shows: one terminal line or two, enough to tell one
+/// passage from another; the passage itself is behind the link.
+const FIRST_LINE_CHARS: usize = 200;
+
+/// `--file`: the checkout's cleaned remotes in T9's order and each path from the work tree's top, as `context` sends
+/// them (#522 T9). A path names a file of a repository, so with no checkout, or no remote DocBrain can name, the
+/// command stops here and sends nothing; the files are never dropped in silence.
+pub(crate) fn files(paths: &[String]) -> Result<Value> {
+    if paths.iter().any(String::is_empty) {
+        anyhow::bail!("--file: an empty path names no file");
+    }
+    let cwd = std::env::current_dir().context("read the current directory")?;
+    let session = crate::knowledge::Session::open(&cwd).map_err(|line| anyhow::anyhow!("--file: {line}"))?;
+    let rooted = paths
+        .iter()
+        .map(|p| session.to_root(p).map_err(|r| anyhow::anyhow!("--file: {}", r.line(p))))
+        .collect::<Result<Vec<_>>>()?;
+    let remotes = docbrain_evidence::checkout::remotes(&cwd);
+    if remotes.is_empty() {
+        anyhow::bail!(
+            "--file: this checkout has no remote DocBrain can name (the branch's upstream remote, origin or upstream), \
+             so there is no repository to look the files up in; run it without --file"
+        );
+    }
+    Ok(json!({ "repositories": remotes, "paths": rooted }))
+}
+
+/// Asks the sources call and prints its reply: the body as sent with `json`, else the text form. A status other
+/// than success is an error with the server's words, so nothing reads it as an empty list.
+pub(crate) async fn run(
+    server_url: &str,
+    api_key: &str,
+    question: &str,
+    spaces: &[String],
+    files: Option<Value>,
+    top_k: Option<usize>,
+    json: bool,
+) -> Result<()> {
+    let mut body = json!({ "question": question });
+    if !spaces.is_empty() {
+        body["spaces"] = json!(spaces);
+    }
+    if let Some(n) = top_k {
+        body["top_k"] = json!(n);
+    }
+    if let Some(files) = files {
+        body["files"] = files;
+    }
+    // No client timeout, as `ask`'s: the server's turn clock bounds the call and returns what it had when it runs out.
+    let response = reqwest::Client::new()
+        .post(format!("{server_url}/api/v1/sources"))
+        .header("Accept", "application/json")
+        .header("X-DocBrain-Caller", "cli")
+        .header("Authorization", format!("Bearer {api_key}"))
+        .json(&body)
+        .send()
+        .await
+        .with_context(|| format!("send the question to {server_url}"))?;
+    let status = response.status();
+    let bytes = response.bytes().await.context("read the server's reply")?;
+    if !status.is_success() {
+        anyhow::bail!("Server error ({status}) from {server_url}: {}", String::from_utf8_lossy(&bytes));
+    }
+    if json {
+        let mut out = std::io::stdout().lock();
+        out.write_all(&bytes).context("write the reply")?;
+        out.flush().context("write the reply")?;
+        return Ok(());
+    }
+    let reply: Value = serde_json::from_slice(&bytes).context("the server's reply is not JSON")?;
+    print!("{}", render(&reply));
+    Ok(())
+}
+
+/// The text form: one block per source (title, link, edit date, check, first passage line), the decisions tied to the
+/// files, then one line each for a removed part of the question and for what was left out, hidden, degraded or not
+/// checked. Never an empty output: nothing found says why.
+fn render(reply: &Value) -> String {
+    let mut sections = Vec::new();
+    let sources = reply["sources"].as_array().map(Vec::as_slice).unwrap_or_default();
+    if sources.is_empty() {
+        sections.push(nothing_found(reply));
+    } else {
+        sections.push(blocks(sources));
+    }
+    if let Some(d) = decisions_block(&reply["decisions"]) {
+        sections.push(d);
+    }
+    let mut notes = Vec::new();
+    if let Some(line) = removal_line(&reply["question"]) {
+        notes.push(line);
+    }
+    if let Some(more) = reply["more"].as_u64().filter(|n| *n > 0) {
+        notes.push(format!("{more} more passages left out to keep the reply within its size."));
+    }
+    // With no source shown too: some hits were hidden and the rest fell under the floor. Ask adds its footer there
+    // as well (`apply_acl_answer_guard`).
+    if let Some(line) = partial_denial(&reply["access"]) {
+        notes.push(line);
+    }
+    if let Some(stage) = reply["stopped_at"].as_str().filter(|_| !sources.is_empty()) {
+        notes.push(format!("The turn stopped at {stage}: what it had is shown."));
+    }
+    if let Some(why) = reply["decisions"]["not_checked"].as_str().filter(|w| !matches!(*w, "no_files_named" | "refused")) {
+        notes.push(format!("Decisions tied to the files: not checked ({why})."));
+    }
+    for d in reply["degraded"].as_array().into_iter().flatten() {
+        notes.push(format!("degraded: {}: {}", text(&d["stage"]), text(&d["detail"])));
+    }
+    for n in reply["not_checked"].as_array().into_iter().flatten() {
+        notes.push(format!("not checked: {}: {}", text(&n["what"]), text(&n["why"])));
+    }
+    if !notes.is_empty() {
+        sections.push(notes.join("\n"));
+    }
+    format!("{}\n", sections.join("\n\n"))
+}
+
+/// The screen's mark for a removed value (`[removed: <kind>]`): every removal leaves one in the question as searched.
+const REMOVED_MARK: &str = "[removed: ";
+
+/// One line when the screen removed part of the question before the search, with the question as searched, so a
+/// person sees what was searched for, as Ask's removal line tells the asker. One line however many marks it holds.
+fn removal_line(question: &Value) -> Option<String> {
+    let searched = question.as_str().filter(|q| q.contains(REMOVED_MARK))?.replace(['\r', '\n'], " ");
+    Some(format!("Part of your question was removed before the search, so it was searched as: {searched}"))
+}
+
+/// Why there is no source: nothing above the floor, a refused question, or a turn that stopped first.
+fn nothing_found(reply: &Value) -> String {
+    match reply["found"].as_str() {
+        Some("not_searched") => match (reply["refused"]["gate"].as_str(), reply["stopped_at"].as_str()) {
+            (Some(gate), _) => format!("Not searched: the question was refused ({gate})."),
+            (None, Some(stage)) => format!("Not searched: the turn stopped at {stage}."),
+            (None, None) => "Not searched.".to_owned(),
+        },
+        _ => match (full_denial(&reply["access"]), reply["cutoff"]["below_floor"].as_u64().filter(|n| *n > 0)) {
+            (Some(line), _) => line,
+            (None, Some(n)) => format!("No source found above the floor ({n} below it)."),
+            (None, None) => "No source found above the floor.".to_owned(),
+        },
+    }
+}
+
+/// The reply's `access` object, said as Ask says it (`apply_acl_answer_guard` and its default messages): when the access filter
+/// hid every hit, a disclosed mode says so, with the count in `disclosed` and the operator's referral. `silent`, and a
+/// mode this client does not know, say nothing: there, that restricted content exists is itself not disclosed.
+fn full_denial(access: &Value) -> Option<String> {
+    if access["fully_denied"].as_bool() != Some(true) {
+        return None;
+    }
+    let said = match access["mode"].as_str() {
+        Some("disclosed") => match access["denied_count"].as_u64().filter(|n| *n > 0) {
+            Some(n) => format!("Filtered {n} related passages based on your permissions, so no source is shown."),
+            None => "Filtered related passages based on your permissions, so no source is shown.".to_owned(),
+        },
+        Some("disclosed_no_count") => {
+            "No source is shown: related material may exist but is restricted by your team's permissions.".to_owned()
+        }
+        _ => return None,
+    };
+    Some(match referral(access) {
+        Some(who) => format!("{said} Contact {who} if you believe you should have access."),
+        None => said,
+    })
+}
+
+/// Ask's footer when the access filter hid some hits and kept others: the count and referral in `disclosed`, a line
+/// with neither in `disclosed_no_count`, nothing in `silent` or a mode this client does not know.
+fn partial_denial(access: &Value) -> Option<String> {
+    if access["filter_applied"].as_bool() != Some(true) || access["fully_denied"].as_bool() == Some(true) {
+        return None;
+    }
+    match access["mode"].as_str() {
+        Some("disclosed") => {
+            let said = match access["denied_count"].as_u64().filter(|n| *n > 0) {
+                Some(n) => format!("Filtered {n} more passages based on your permissions."),
+                None => "Filtered more passages based on your permissions.".to_owned(),
+            };
+            Some(match referral(access) {
+                Some(who) => format!("{said} Contact {who} for access."),
+                None => said,
+            })
+        }
+        Some("disclosed_no_count") => {
+            Some("Some related content was filtered based on your permissions and isn't shown.".to_owned())
+        }
+        _ => None,
+    }
+}
+
+/// The operator's referral, when the server sent one with text on it.
+fn referral(access: &Value) -> Option<&str> {
+    access["referral"].as_str().map(str::trim).filter(|r| !r.is_empty())
+}
+
+/// One block per source: its passages share a rank, so the first passage of each rank speaks for the source.
+fn blocks(sources: &[Value]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut last_rank = None;
+    for s in sources {
+        let rank = s["rank"].as_u64();
+        if rank.is_some() && rank == last_rank {
+            continue;
+        }
+        last_rank = rank;
+        let edited = match s["edited"].as_str() {
+            Some("undated") | None => "undated".to_owned(),
+            Some(date) => format!("edited {date}"),
+        };
+        let mut block = format!(
+            "{}. {}\n   {}\n   {edited} · {}",
+            rank.map_or_else(|| "-".to_owned(), |r| r.to_string()),
+            text(&s["title"]),
+            text(&s["link"]),
+            check(&s["check"]),
+        );
+        if let Some(line) = first_line(s["content"].as_str().unwrap_or_default()) {
+            block.push_str("\n   ");
+            block.push_str(&line);
+        }
+        out.push(block);
+    }
+    out.join("\n\n")
+}
+
+/// A source's check: the server's label, or why it was not checked.
+fn check(c: &Value) -> String {
+    if let Some(label) = c["label"].as_str() {
+        return label.to_owned();
+    }
+    match c["state"].as_str() {
+        Some("not_checked") => {
+            let why = match c["why"].as_str() {
+                Some("none_on_record") => "none on record",
+                Some("read_failed") => "the read failed",
+                Some("stopped_at_turn_limit") => "stopped at the turn limit",
+                Some(other) => other,
+                None => "no reason given",
+            };
+            format!("not checked: {why}")
+        }
+        Some(state) => state.to_owned(),
+        None => "not checked: no reason given".to_owned(),
+    }
+}
+
+/// The first line of a passage with text on it, trimmed, cut on a character past [`FIRST_LINE_CHARS`].
+fn first_line(content: &str) -> Option<String> {
+    let line = content.lines().map(str::trim).find(|l| !l.is_empty())?;
+    match line.char_indices().nth(FIRST_LINE_CHARS) {
+        Some((at, _)) => Some(format!("{}…", &line[..at])),
+        None => Some(line.to_owned()),
+    }
+}
+
+/// The decisions tied to the files named: one line each, the ones not listed counted, and the server's line when
+/// ties it would not show were left out.
+fn decisions_block(d: &Value) -> Option<String> {
+    let items = d["items"].as_array()?;
+    let mut lines = vec![match d["repository"].as_str() {
+        Some(repo) => format!("Decisions tied to the files in {repo} ({}):", d["count"].as_u64().unwrap_or(items.len() as u64)),
+        None => format!("Decisions tied to the files ({}):", d["count"].as_u64().unwrap_or(items.len() as u64)),
+    }];
+    for i in items {
+        lines.push(format!("- {}: {} ({}) {}", text(&i["capture_type"]), text(&i["summary"]), text(&i["status"]), text(&i["link"])));
+    }
+    if let Some(more) = d["more"].as_u64().filter(|n| *n > 0) {
+        lines.push(format!("- and {more} more"));
+    }
+    if d["limited_hidden"].as_bool() == Some(true)
+        && let Some(line) = d["limited_line"].as_str()
+    {
+        lines.push(line.to_owned());
+    }
+    Some(lines.join("\n"))
+}
+
+fn text(v: &Value) -> &str {
+    v.as_str().unwrap_or_default()
+}

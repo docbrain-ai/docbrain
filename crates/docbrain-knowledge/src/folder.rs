@@ -563,7 +563,6 @@ mod tests {
     /// lists records folders (`true`) is one the test above runs; any other names what it lists instead.
     const LISTINGS: &[(&str, &str, bool, &str)] = &[
         ("docbrain-cli/src/knowledge/context.rs", "is_directory", false, "whether a path names a directory"),
-        ("docbrain-cli/src/knowledge/record.rs", "prepare", false, "whether `.knowledge` exists at all"),
         ("docbrain-cli/src/knowledge/status.rs", "matches_nothing", false, "the files an `applies_to` glob matches"),
         ("docbrain-knowledge/src/check.rs", "path", false, "the files a `path` check's glob matches"),
         ("docbrain-knowledge/src/folder.rs", "all_folder_scopes", true, ""),
@@ -575,6 +574,12 @@ mod tests {
         ("docbrain-knowledge/src/gate.rs", "matches_any", false, "the files a check's glob matches"),
         ("docbrain-knowledge/src/gate.rs", "prefetch_inputs", false, "the files a check's glob matches"),
         ("docbrain-knowledge/src/resolve.rs", "layer", false, "the files a `config_key` layer's glob matches"),
+        (
+            "docbrain-knowledge/src/sync.rs",
+            "read_branch_bounded",
+            false,
+            "the record files at a commit, ids and hashes for the sync job's report; a linked folder is not followed, its records read as missing",
+        ),
     ];
 
     /// The second half of the test above: every `Tree::list` call is in `LISTINGS`, so a new surface that lists

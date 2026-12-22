@@ -471,7 +471,6 @@ dependencies = [
  "native-tls",
  "open",
  "proptest",
- "regex",
  "reqwest",
  "rpassword",
  "serde",

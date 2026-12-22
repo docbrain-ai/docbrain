@@ -4,7 +4,7 @@
 //! Every object is read through one long-lived `git cat-file --batch` per tree with lazy fetch off. The objects
 //! of one read, or of one prefetch, that a partial clone does not hold are fetched in one call, as git's own lazy
 //! fetch does, and an object still absent when read is `MissingObject`. Trees are parsed here and walked by name, so no pathspec ever reaches
-//! git. Git keeps no size in a tree: every blob entry reports size 0 and every bound is judged on the bytes read;
+//! git but one: `path_versions`' fixed path, literal and from the top, the caller's settings that would change it overridden. Git keeps no size in a tree: every blob entry reports size 0 and every bound is judged on the bytes read;
 //! a blob is kept to `ANCHORED_READ_MAX + 1` bytes.
 
 use std::cell::{OnceCell, RefCell};
@@ -215,6 +215,61 @@ impl GitRepo {
         }
         let paths = out.stdout.split(|&c| c == 0).filter(|p| !p.is_empty()).map(|p| String::from_utf8_lossy(p).into_owned()).collect();
         Ok(ChangedPaths::new(paths))
+    }
+
+    /// Whether this repository is a shallow clone, its history cut at a boundary.
+    pub fn is_shallow(&self) -> Result<bool, GitError> {
+        let args = ["rev-parse", "--is-shallow-repository"];
+        let out = self.run(&args)?;
+        if !out.status.success() {
+            return Err(failed(&args, &out.stderr));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim() == "true")
+    }
+
+    /// The blobs a regular file at `path` held in the history of `tip`, newest first, each once, at most `max`; the
+    /// second value says the history held more. Every commit that adds or changes it counts, a merge against each of
+    /// its parents, and a merged branch's commits too (`--full-history`), so a version that reached the history only on
+    /// a person's branch is found. `--date-order` never shows a parent before its children. Only trees are read: in a
+    /// partial clone nothing is fetched. `path` is from the repository's top, whatever directory it was found from, and
+    /// only that file counts, never one under a directory of that name. The caller's git settings that would drop a
+    /// line are overridden: `log.follow`, `log.showRoot`, `diff.relative` and `GIT_LITERAL_PATHSPECS`. A line for
+    /// `path` git prints in a shape not read here is an error, never skipped.
+    pub(crate) fn path_versions(&self, tip: &Oid, path: &str, max: usize) -> Result<(Vec<Oid>, bool), GitError> {
+        let spec = format!(":(top,literal){path}");
+        let args = [
+            "-c", "log.follow=false", "-c", "log.showRoot=true", "log", "--date-order", "--full-history", "--diff-merges=separate",
+            "--raw", "--no-abbrev", "--no-renames", "--no-relative", "--format=", tip.as_str(), "--", spec.as_str(),
+        ];
+        // The spec's magic is what keeps it literal and from the top; a caller's `GIT_LITERAL_PATHSPECS` would turn it off.
+        let mut git = self.git();
+        git.env("GIT_NO_LAZY_FETCH", "1").env_remove("GIT_LITERAL_PATHSPECS").args(args);
+        let out = git.output().map_err(|e| failed(&args, e.to_string().as_bytes()))?;
+        if !out.status.success() {
+            return Err(failed(&args, &out.stderr));
+        }
+        let (mut versions, mut seen) = (Vec::new(), std::collections::HashSet::new());
+        for line in String::from_utf8_lossy(&out.stdout).lines() {
+            // `:<old mode> <new mode> <old blob> <new blob> <status>\t<path>`: a regular file added, changed or turned
+            // into one.
+            let Some((meta, at)) = line.strip_prefix(':').and_then(|l| l.split_once('\t')) else { continue };
+            if at != path {
+                continue;
+            }
+            let f: Vec<&str> = meta.split(' ').collect();
+            let [_, mode, _, blob, status] = f.as_slice() else { return Err(failed(&args, line.as_bytes())) };
+            let oid = Oid::from_hex(blob).ok_or_else(|| failed(&args, line.as_bytes()))?;
+            if !matches!(*mode, "100644" | "100755") || !status.starts_with(['A', 'M', 'T']) {
+                continue;
+            }
+            if seen.insert(oid.clone()) {
+                if versions.len() == max {
+                    return Ok((versions, true));
+                }
+                versions.push(oid);
+            }
+        }
+        Ok((versions, false))
     }
 
     /// The promisor remotes in the order git tries them: `remote.<name>.promisor` in config order, the remote

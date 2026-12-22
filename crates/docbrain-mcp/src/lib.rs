@@ -275,6 +275,9 @@ pub struct McpServer<B: Backend = HttpBackend> {
     /// capture, and the server ties its path premises to the one that is a connected repository (#522 slice 1a,
     /// N10). Empty when the connector runs outside a checkout, or inside the server.
     checkout: Vec<String>,
+    /// The stdio host negotiated 2025-06-18 or later in `initialize`, so `tools/list` carries `outputSchema` (#1201).
+    /// False until then; the HTTP door lists through [`McpServer::tools_list`], whose every version carries it.
+    structured: std::sync::atomic::AtomicBool,
 }
 
 /// A checkout's `origin` remote as the canonical repository name the server ties a capture's paths to, cleaned by
@@ -298,6 +301,10 @@ pub fn checkout_remotes(dir: &std::path::Path) -> Vec<String> {
 /// always answered. 2025-03-26 is not listed: it requires JSON-RPC batches, which
 /// this connector does not read (slice A review R8).
 const STDIO_VERSIONS: [&str; 3] = ["2024-11-05", "2025-06-18", "2025-11-25"];
+
+/// The first protocol version with a tool's `outputSchema` and `structuredContent` (MCP 2025-06-18). Versions are
+/// dates, so they compare as text.
+const STRUCTURED_SINCE: &str = "2025-06-18";
 
 /// A tool that could not do its job: the text the person reads, marked as an error so the host
 /// shows it as one (a tool execution error, not a protocol error).
@@ -523,7 +530,7 @@ impl McpServer<HttpBackend> {
 
 impl<B: Backend> McpServer<B> {
     pub fn with_backend(backend: B) -> Self {
-        Self { backend, checkout: Vec::new() }
+        Self { backend, checkout: Vec::new(), structured: std::sync::atomic::AtomicBool::new(false) }
     }
 
     /// The checkout this connector captures from, as its cleaned remotes in T9's order (see [`checkout_remotes`]).
@@ -532,9 +539,24 @@ impl<B: Backend> McpServer<B> {
         self
     }
 
-    /// The tools, as `tools/list` answers them (deterministic order).
+    /// The tools, as `tools/list` answers them over HTTP (deterministic order). Every version the HTTP door serves
+    /// is 2025-06-18 or later, so `outputSchema` stays; the stdio door drops it for an older host. With no checkout (the
+    /// server's own door) `docbrain_sources` lists no `file_paths`: the sources call takes files only with a
+    /// repository to look them up in, and that door has none, so every such call would fail. The stdio list is not
+    /// changed: there, a call with `file_paths` outside a checkout says why and sends nothing.
     pub fn tools_list(&self) -> Value {
-        self.handle_tools_list()
+        let mut list = self.handle_tools_list();
+        if self.checkout.is_empty()
+            && let Some(tool) = list["tools"]
+                .as_array_mut()
+                .and_then(|tools| tools.iter_mut().find(|t| t["name"] == "docbrain_sources"))
+        {
+            if let Some(inputs) = tool["inputSchema"]["properties"].as_object_mut() {
+                inputs.remove("file_paths");
+            }
+            tool["description"] = json!(SOURCES_DESCRIPTION.replace(SOURCES_FILES_SENTENCE, ""));
+        }
+        list
     }
 
     /// Run one tool. `Err` only for an unknown tool name (a protocol error); any other failure is
@@ -556,7 +578,7 @@ impl<B: Backend> McpServer<B> {
                     error: None,
                 };
             }
-            "tools/list" => Ok(self.handle_tools_list()),
+            "tools/list" => Ok(self.stdio_tools_list()),
             "tools/call" => self.handle_tools_call(&req.params).await,
             "ping" => Ok(json!({})),
             _ => Err(JsonRpcError {
@@ -586,6 +608,7 @@ impl<B: Backend> McpServer<B> {
     fn handle_initialize(&self, params: &Value) -> Value {
         let requested = params["protocolVersion"].as_str().unwrap_or_default();
         let version = STDIO_VERSIONS.iter().find(|v| **v == requested).copied().unwrap_or(STDIO_VERSIONS[0]);
+        self.structured.store(version >= STRUCTURED_SINCE, std::sync::atomic::Ordering::Relaxed);
         json!({
             "protocolVersion": version,
             "capabilities": {
@@ -598,12 +621,26 @@ impl<B: Backend> McpServer<B> {
         })
     }
 
+    /// `tools/list` over stdio: `outputSchema` only for a host that negotiated 2025-06-18 or later (#1201); an older
+    /// host reads a tool's text block alone.
+    fn stdio_tools_list(&self) -> Value {
+        let mut list = self.handle_tools_list();
+        if !self.structured.load(std::sync::atomic::Ordering::Relaxed)
+            && let Some(tools) = list["tools"].as_array_mut()
+        {
+            for tool in tools.iter_mut().filter_map(Value::as_object_mut) {
+                tool.remove("outputSchema");
+            }
+        }
+        list
+    }
+
     fn handle_tools_list(&self) -> Value {
         json!({
             "tools": [
                 {
                     "name": "docbrain_ask",
-                    "description": "Ask a question about your organization's internal documentation. Uses hybrid semantic + keyword search across Confluence, runbooks, and captured Slack/GitHub threads. Preserves specific service names, team names, and tool names for precise retrieval. Corrects false premises (e.g. if you assume every engineer can deploy to production, it will correct you). Returns a direct, human-like answer — never says 'according to the documentation'. Cites up to 5 sources: documents with their URLs, and captures with who recorded them and how checked they are. For questions outside the knowledge base (HR policies, general engineering topics not documented internally), clearly says so rather than guessing. Uses session memory to resolve follow-up questions in context.",
+                    "description": "Ask a question about your organization's internal documentation. Uses hybrid semantic + keyword search across Confluence, runbooks, and captured Slack/GitHub threads. Preserves specific service names, team names, and tool names for precise retrieval. Corrects false premises (e.g. if you assume every engineer can deploy to production, it will correct you). Returns a direct, human-like answer — never says 'according to the documentation'. Cites up to 5 sources: documents with their URLs, and captures with who recorded them and how checked they are. For questions outside the knowledge base (HR policies, general engineering topics not documented internally), clearly says so rather than guessing. Uses session memory to resolve follow-up questions in context. For a written answer. An agent that reads and checks the sources itself should call docbrain_sources instead.",
                     "inputSchema": {
                         "type": "object",
                         "properties": {
@@ -770,6 +807,36 @@ impl<B: Backend> McpServer<B> {
                     }
                 },
                 {
+                    "name": "docbrain_sources",
+                    "description": SOURCES_DESCRIPTION,
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "question": {
+                                "type": "string",
+                                "description": "The question, as you would ask it. Use specific service, team and tool names (e.g. 'payments service logs')."
+                            },
+                            "spaces": {
+                                "type": "array",
+                                "items": { "type": "string" },
+                                "description": "Optional: only these spaces, within the ones your key may read."
+                            },
+                            "file_paths": {
+                                "type": "array",
+                                "items": { "type": "string" },
+                                "description": "Repo-relative paths of the files you are about to change, e.g. [\"src/auth/session.rs\"]: the team decisions tied to them come back too. Needs the connector to run in a checkout. No line suffix. Max 100."
+                            },
+                            "top_k": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "description": "Optional: the most sources returned. The server caps it at its own setting."
+                            }
+                        },
+                        "required": ["question"]
+                    },
+                    "outputSchema": sources_output_schema()
+                },
+                {
                     "name": "docbrain_commit_capture",
                     "description": with_secret_guardrail("Capture knowledge from a commit — why was this change made? Creates a knowledge fragment from the commit intent, grounding it in the diff and commit message. Use this at commit time to preserve the reasoning behind changes before it's forgotten."),
                     "inputSchema": {
@@ -892,6 +959,7 @@ impl<B: Backend> McpServer<B> {
             "docbrain_annotate" => self.tool_annotate(arguments).await,
             "docbrain_suggest_capture" => self.tool_suggest_capture(arguments).await,
             "docbrain_context" => self.tool_context(arguments).await,
+            "docbrain_sources" => self.tool_sources(arguments).await,
             "docbrain_commit_capture" => self.tool_commit_capture(arguments).await,
             "docbrain_feedback" => self.tool_feedback(arguments).await,
             "docbrain_revise" => self.tool_revise(arguments).await,
@@ -1489,6 +1557,73 @@ impl<B: Backend> McpServer<B> {
         Ok(json!({ "content": [{ "type": "text", "text": text }] }))
     }
 
+    /// `docbrain_sources` — what DocBrain holds on a question, for an agent that checks sources itself (#1201): the
+    /// reply of `POST /api/v1/sources`, carried whole and never rewritten here. `structuredContent` is the body's
+    /// object; the one text block is the body as the server sent it, the spec's fallback for a host older than
+    /// 2025-06-18, never prose. Both doors send the route the same request, so the HTTP door's reply has passed the
+    /// route's own secret filter, which tells a capture's text from a document's (#1201 piece 1 review M5). A refusal
+    /// or a failure is the tool's error, never an empty list.
+    async fn tool_sources(&self, args: &Value) -> Result<Value, String> {
+        let question = args["question"]
+            .as_str()
+            .filter(|q| !q.trim().is_empty())
+            .ok_or_else(|| String::from("Missing 'question' parameter"))?;
+        let mut body = json!({ "question": question });
+        match args.get("spaces") {
+            // An empty list narrows nothing, as the CLI's: the route reads `spaces: []` as a scope that names no space.
+            None | Some(Value::Null) => {}
+            Some(Value::Array(spaces)) if spaces.is_empty() => {}
+            Some(Value::Array(spaces)) if spaces.iter().all(Value::is_string) => body["spaces"] = json!(spaces),
+            Some(_) => return Err(String::from("'spaces' must be a list of space keys")),
+        }
+        match args.get("top_k") {
+            None | Some(Value::Null) => {}
+            Some(n) => match n.as_u64() {
+                Some(n) => body["top_k"] = json!(n),
+                None => return Err(String::from("'top_k' must be a whole number of at least 1")),
+            },
+        }
+        let paths: Vec<&str> = match args.get("file_paths") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(paths)) => paths
+                .iter()
+                .map(|p| p.as_str().ok_or_else(|| String::from("'file_paths' must be a list of paths")))
+                .collect::<Result<_, _>>()?,
+            Some(_) => return Err(String::from("'file_paths' must be a list of paths")),
+        };
+        if !paths.is_empty() {
+            // T9, as `docbrain_context`: the server picks the connected repository among the checkout's remotes.
+            if self.checkout.is_empty() {
+                return Err(String::from(
+                    "file_paths need a repository to look them up in, and this connector does not run in a checkout \
+                     whose remote DocBrain can name; call again without file_paths",
+                ));
+            }
+            body["files"] = json!({ "repositories": self.checkout, "paths": paths });
+        }
+        // Bounded by the server's own turn clock, which returns what it had when the turn runs out (H3), as Ask's is.
+        let request = ApiRequest::post(ApiPath::fixed("/api/v1/sources"), body).long();
+        let response = self.backend.send(request).await?;
+        if response.status == 404 {
+            return Err(format!(
+                "{}: it has no sources call; docbrain_ask gives a written answer with its sources",
+                docbrain_evidence::checkout::NOT_CHECKED_SERVER_OLDER
+            ));
+        }
+        if !(200..300).contains(&response.status) {
+            return Err(format!("API error ({}): {}", response.status, response.body));
+        }
+        let structured: Value =
+            serde_json::from_str(&response.body).map_err(|e| format!("Invalid response: {e}"))?;
+        if !structured.is_object() {
+            return Err(String::from("Invalid response: the sources call sent no object"));
+        }
+        Ok(json!({
+            "content": [{ "type": "text", "text": response.body }],
+            "structuredContent": structured
+        }))
+    }
+
     /// `context` v1's blocks, in the server's order, then the paths it checked; or that nothing is captured for them.
     async fn context_v1(&self, paths: &[String]) -> Result<String, String> {
         let request = ApiRequest::post(ApiPath::fixed("/api/v1/fragments/context"), json!({ "file_paths": paths }));
@@ -1782,6 +1917,35 @@ fn apply_tools_enabled(body: &mut Value, args: &Value) -> Result<(), String> {
 
 /// The tool error for a `session_id` the server will not continue.
 const START_NEW_CONVERSATION: &str = "start a new conversation: omit session_id";
+
+/// `docbrain_sources`' description (#1201, piece 1's L4 and M11): which tool is for what, in plain words, and the files
+/// to pass.
+const SOURCES_DESCRIPTION: &str = "For an agent that reads and checks the sources itself: what DocBrain holds on a question, ranked, with each source's link and passages and the facts DocBrain's code decides about it: its edit date, whether DocBrain's copy is behind the page, a capture's check against the code, and any broken claim in it. A fact that was not checked says why. No written answer and no model judgement. Before changing code, pass the files you are about to change as file_paths: the team decisions tied to them come back too. For a written answer, call docbrain_ask.";
+
+/// The sentence of [`SOURCES_DESCRIPTION`] that asks for `file_paths`, left out where the tool lists none.
+const SOURCES_FILES_SENTENCE: &str =
+    " Before changing code, pass the files you are about to change as file_paths: the team decisions tied to them come back too.";
+
+/// `docbrain_sources`' `outputSchema` (MCP 2025-06-18): the object's name and version and the fields version 1 always
+/// carries (`docs/schemas/sources.v1.json` is the full schema). Open, never `additionalProperties: false`: version 1
+/// grows by adding fields, and a host checks `structuredContent` against this, so a closed schema would refuse a newer
+/// server's reply.
+fn sources_output_schema() -> Value {
+    json!({
+        "type": "object",
+        "description": "docbrain-sources version 1: docs/schemas/sources.v1.json",
+        "required": ["format", "version", "question", "refused", "found", "live_state", "sources", "cutoff", "left_out",
+                     "more", "stale_claims", "decisions", "access", "degraded", "not_checked", "stopped_at"],
+        "properties": {
+            "format": { "const": "docbrain-sources" },
+            "version": { "const": 1 },
+            "found": { "type": "string" },
+            "sources": { "type": "array", "items": { "type": "object" } },
+            "degraded": { "type": "array" },
+            "not_checked": { "type": "array" }
+        }
+    })
+}
 
 /// Appended to every capture tool and to each argument whose text becomes the capture, so the
 /// model leaves secrets out before anything leaves the machine. The server's refusal is the
@@ -2143,11 +2307,13 @@ mod tests {
             names.contains(&"docbrain_context"),
             "missing docbrain_context"
         );
-        // Verify total tool count: 11 + docbrain_revise = 12
+        assert!(names.contains(&"docbrain_sources"), "missing docbrain_sources");
+        // Verify total tool count: 11 + docbrain_revise + docbrain_sources (#1201: one of the three counts
+        // that go up) = 13
         assert_eq!(
             names.len(),
-            12,
-            "expected 12 tools, got {}: {:?}",
+            13,
+            "expected 13 tools, got {}: {:?}",
             names.len(),
             names
         );
@@ -2491,7 +2657,7 @@ mod tests {
         let s = make_server();
         let list = s.handle_tools_list();
         let tools = list["tools"].as_array().expect("tools");
-        assert_eq!(tools.len(), 12);
+        assert_eq!(tools.len(), 13);
         let revise = tools.iter().find(|t| t["name"] == "docbrain_revise").expect("revise");
         assert_eq!(revise["inputSchema"]["required"], serde_json::json!(["id"]));
         for p in ["text", "premises", "withdraw_reason"] {
@@ -2622,6 +2788,7 @@ mod tests {
             "docbrain_suggest_capture",
             "docbrain_context",
             "docbrain_feedback",
+            "docbrain_sources",
         ];
         let list = make_server().handle_tools_list();
         let mut capture_tools_seen = Vec::new();

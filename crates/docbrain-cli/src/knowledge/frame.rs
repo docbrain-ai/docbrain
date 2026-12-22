@@ -36,6 +36,11 @@ impl Frame {
         Frame { token: token.to_owned() }
     }
 
+    /// The run's token, for a frame of another header (the edit hook's).
+    pub(crate) fn token(&self) -> &str {
+        &self.token
+    }
+
     /// The line that closes the frame.
     pub(crate) fn close(&self) -> String {
         format!("--- end {}\n", self.token)

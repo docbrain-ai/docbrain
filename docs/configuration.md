@@ -1719,8 +1719,11 @@ rounds, so follow-ups due in an earlier round take the places first. When more
 are due at once than there are places left, every read's first follow-up goes
 before any read's second, and between two reads the one made first goes first.
 So the list order holds only among the follow-ups of one read. A follow-up left
-out is not made later in the turn, and the answer does not say that it was left
-out. A follow-up's own result never starts another follow-up. The target goes
+out is not made later in the turn. The answer is told each follow-up that was
+due and not read, and why: over the four, too little time left, timed out, or
+failed or answered with an error. It names the read by its target, so it never
+takes the read's silence as "nothing found". A follow-up's own result never
+starts another follow-up. The target goes
 through the gateway's read-only check like any other call.
 
 A string in `args` can hold placeholders:
