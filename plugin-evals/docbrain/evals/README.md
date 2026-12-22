@@ -10,15 +10,15 @@ The suite lives beside the plugin, not inside it, so the plugin folder holds no 
 the two in one folder. From the repository root:
 
     run=$(mktemp -d) && cp -R plugins/docbrain/. plugin-evals/docbrain/. "$run" && chmod -R a-w "$run/eval-bin"
-    PATH="$run/eval-bin:$PATH" claude plugin eval "$run" --scaffold --trust-plugin --ablation none --allow-tools Edit Write
+    PATH="$run/eval-bin:$PATH" claude plugin eval "$run" --scaffold --trust-plugin --ablation none --allow-tools Edit Write "Bash(docbrain:*)"
 
 The copy also brings `.mcp.json`, which stands in for the connection a person adds with
 `claude mcp add`: it names the `docbrain` server so the mocks have a server to answer for, and no run
 ever calls its address. `--scaffold` lets the cases that need a repository build one first. `eval-bin` first on `PATH` makes the hook run
 the stand-in, which answers only for `charts/api/values.yaml` and prints nothing for any other file. It also answers `docbrain sources --json` for a question about the registry token. It's made
 read-only after the copy, so a case that may edit files can't rewrite it.
-`--allow-tools Edit Write` lets the cases that list those tools edit their scratch repository; the other cases
-don't list them and don't get them. Add
+`--allow-tools` lets the cases that list those tools edit their scratch repository or run the stand-in `docbrain`
+command, and no other command; the other cases don't list them and don't get them. Add
 `--json results.json --threshold 1.0` in CI. Before a paid run, `sh plugin-evals/docbrain/hook-test.sh` checks the
 hook's command itself, with and without the CLI on `PATH`, for free. The live end-to-end proofs against a real stack are separate:
 `scripts/capture-skill-proof.sh` and `scripts/capture-skill-proof-b.mjs`.

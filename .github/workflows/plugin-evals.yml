@@ -46,7 +46,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: >-
           claude plugin eval "$RUNNER_TEMP/docbrain-plugin" --scaffold --trust-plugin --ablation none
-          --threshold 1.0 --concurrency 4 --no-publish --keep-temp --allow-tools Edit Write
+          --threshold 1.0 --concurrency 4 --no-publish --keep-temp --allow-tools Edit Write "Bash(docbrain:*)"
           --json "$RUNNER_TEMP/docbrain-plugin/evals/results/ci.json"
       - if: always()
         uses: actions/upload-artifact@v4
