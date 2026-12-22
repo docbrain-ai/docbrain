@@ -9,8 +9,8 @@ the next agent that changes the file gets it too.
 | Part | What it does |
 |---|---|
 | The hook | On every file write, it hands the agent the team's decisions for that file with the write's result. It runs `docbrain context --hook claude-code`, waits at most one second, and never blocks an edit. Without the CLI, or with one too old for the hook, it tells the agent DocBrain didn't check. |
-| `docbrain-check` | Before the agent's first edit to a file, it asks DocBrain about it, and it tells the agent what to do when a decision is broken, stale, or overtaken. It also reads the records in the repository's `.knowledge/` folder, if it has one, looks up a claim on a page outside the repository before the agent relies on it, and checks a change before you commit. |
-| `docbrain-capture` | It turns what a conversation worked out into a DocBrain capture: it looks for a page or a capture that already says it, drafts with the file it concerns and the facts it rests on, shows you the draft, and writes after your yes. It follows your team's instructions on where knowledge goes, and asks you once when there are none. |
+| `docbrain-check` | Before the agent's first edit to a file, it asks DocBrain about that file, and it tells the agent what to do when a decision is broken, stale, or overtaken. It also reads the records in the repository's `.knowledge/` folder, if there is one, and checks a change before you commit. When the agent is about to rely on a page outside the repository, it looks up the claim in DocBrain first. |
+| `docbrain-capture` | It turns what a conversation worked out into a DocBrain capture. It looks for a page or a capture that already says it, drafts with the file it concerns and the facts it rests on, shows you the draft, and writes after your yes. If your team's instructions send that kind of knowledge somewhere else, it goes there. If nothing says where, the agent asks you once a session. |
 
 The hook itself never warns or stops: it hands the agent the decisions and lets the edit go on. The check skill tells
 the agent to warn you about a decision your change goes against, or one that's broken or overtaken. To have the agent
@@ -117,9 +117,11 @@ do about it.
 ## Privacy
 
 The plugin holds no program and sends nothing to DocBrain's makers. Claude Code connects only to the DocBrain server you
-connected, which your organization runs. Only what a tool or the hook sends reaches it, never the session's transcript:
+connected, which your organization runs. Only what a tool, the CLI, or the hook sends reaches it, never the session's
+transcript:
 
-- A skill sends a question, the paths being checked, or a capture you said yes to.
+- A skill sends a question, the paths being checked or changed with the repository's name, or a capture you said yes
+  to.
 - The hook sends the checkout's remotes, at most three, as names like `github:your-org/api` without credentials; the
   file's path from the top of the repository; and the version of the code compare the CLI uses. It never sends the
   file's content or the edit.
@@ -136,8 +138,8 @@ it. The cases check that the agent:
 - asks DocBrain before an edit and reports a decision the change would break
 - reads the decision the hook hands it after a write
 - checks DocBrain before a capture, drafts with the anchor and a premise, and writes once after a yes
-- captures nothing when a page already says it, and asks where it goes when your team hasn't said
-- checks a claim on a page against DocBrain's sources, never against a written answer
+- captures nothing when a page already says it, and asks where new knowledge goes when your team hasn't said
+- looks up a page's claim in DocBrain's sources, not in an answer DocBrain wrote
 - never writes a capture into a file by hand, and keeps secrets and names out of it
 - reports a refused write once
 

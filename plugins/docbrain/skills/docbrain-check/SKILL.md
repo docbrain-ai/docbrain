@@ -1,6 +1,6 @@
 ---
 name: docbrain-check
-description: Check what your team decided about a file before you change it or rely on it, and act on DocBrain's verdict when a decision is broken, stale, or overtaken. Use before your first edit to a file you haven't worked in during this session, before you act on a doc, runbook, or README, when DocBrain's hook hands you the team's decisions after a write, when the repository has a .knowledge/ folder, and before you commit. Decisions made outside the repository, in a Slack thread, a pull request review, or a ticket, are invisible to you otherwise.
+description: Check what your team decided about a file before you change it or rely on it, and act on DocBrain's verdict when a decision is broken, stale, or overtaken. Use before your first edit to a file you haven't worked in during this session, before you act on a doc, wiki page, runbook, or README, when DocBrain's hook hands you the team's decisions after a write, when the repository has a .knowledge/ folder, and before you commit. Decisions made outside the repository, in a Slack thread, a pull request review, or a ticket, are invisible to you otherwise.
 allowed-tools: Read, Bash(docbrain context:*), Bash(docbrain sources:*), Bash(docbrain status:*), Bash(docbrain check-claims:*), Bash(git diff --find-renames --name-status origin/main...)
 license: MIT
 ---
@@ -79,21 +79,23 @@ docbrain sources --json 'Does the publish job read the registry token from the v
 
 When the command isn't installed or fails, call the `docbrain_sources` tool with the same `question`. Never use
 `docbrain_ask` for this, even when an error suggests it: it writes an answer, and you need the sources. Find your page
-by its `link`, read its `content` and its `edited` date, and then read what DocBrain checked:
+in `sources` by its `link`. Read its `content` and its `edited` date, which can be `undated`, and then read what
+DocBrain knows about the page:
 
 | In the reply | What you do |
 |-|-|
-| An entry in `stale_claims` for your page, or a `check` that says `broken` | The page says something that's no longer true. Don't rely on that claim: tell the person what the page says, what DocBrain found, and the link. |
-| `copy` has `behind_since` | The page changed after DocBrain read it. Open the page itself before you rely on it. |
-| `not_checked`, with a `why` | DocBrain has no check to show for it. Use it as the page's word, with its date, and say it isn't checked. Never call it confirmed or wrong. |
-| `found` is `none` | DocBrain found nothing close enough that you may read. That doesn't make the claim false. |
+| The page's `check` has the state `broken` | DocBrain found something on the page that's no longer true. The numbers in the page's `stale_claims` point into the reply's own `stale_claims` list, counting from 0. If your claim is there, don't rely on it: tell the person what the page says, what DocBrain found, and the link. |
+| The page's `copy` has `behind_since` | The page changed after DocBrain read it. Open the page itself before you rely on it. |
+| The page's `check` has the state `not_checked` | DocBrain can't say whether the page is right. Tell the person what the page says and its date, and that it isn't checked. Never call it confirmed or wrong. |
+| `found` is `none` | DocBrain found nothing on this that you're allowed to read. That doesn't make the claim false. |
 | `found` is `not_searched` | DocBrain refused the question or ran out of time. Say so, and never read it as "nothing found". |
 
-A capture's `check` reads as in the table of verdicts above. DocBrain doesn't compare sources with each other or read
-live systems here, so when two disagree, give both with their dates.
+For a capture, the `label` in its `check` is one of the verdicts in the first table. This call doesn't compare sources
+with each other, and it doesn't read live systems. When two sources disagree, give both with their dates.
 
-An older DocBrain doesn't have this call: the command fails with a 404, and the tool isn't listed or says the server is
-older. Tell the person in one line that DocBrain didn't check the claim and why, and open the page yourself if you can.
+A DocBrain server from before 1.7.0 doesn't have this call: the command fails with a 404, and the tool is missing or
+says the server is older. Tell the person in one line that DocBrain didn't check the claim and why, and open the page
+yourself if you can.
 
 ## The `.knowledge/` folder
 
