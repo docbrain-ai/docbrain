@@ -149,22 +149,23 @@ If an array item is missing required fields (`premise_type`, `expression`) or ha
 
 ## The skill
 
-`docbrain-capture` is a Claude Code skill that does the write path for you. When a conversation has
-produced knowledge that is written nowhere — a decision and why, a fix that took digging, a caveat, a
-procedure (how we deploy, rotate, roll back, get access), how a system is actually wired — it:
+`docbrain-capture` is a Claude Code skill that saves what a conversation worked out and nobody has written down: a
+decision and its reason, a fix that took digging, a caveat, a procedure, or how a system is wired. It works in four
+steps:
 
-1. checks DocBrain first (`docbrain_context` for the files concerned, or `docbrain_ask`), and offers an
-   update instead of a duplicate when the knowledge already exists;
-2. drafts one capture per fact in your team's words: what, why, how — the exact command, path, flag or
-   value — anchored to the file and line range it concerns, with the premises it rests on declared
-   (paths that must exist), so DocBrain can flag it the day one of them disappears;
-3. shows the draft exactly as it will be sent and waits for your yes;
-4. writes it with `docbrain_annotate` (or `docbrain_commit_capture` for the *why* of a commit) and
-   reports what DocBrain answered: the capture's id and any warning — it is served at once.
+1. It checks what DocBrain already has. It calls `docbrain_context` for the files concerned, or `docbrain_ask` when no
+   file is involved. When a capture already says it, the skill offers an update instead of a duplicate.
+2. It drafts one capture per fact in your team's words, with the exact command, path, flag, or value. The draft names
+   the file and lines it concerns and the premises it rests on: paths that must exist, or two lines of code.
+3. It shows you the draft exactly as it will be sent, and waits for your yes. A yes you gave in advance covers only
+   what you said yourself.
+4. It saves the capture with `docbrain_annotate`, or with `docbrain_commit_capture` for the reason behind a commit
+   you're about to make. An update to a capture you recorded goes through `docbrain_revise`. Then it reports the
+   capture's id, its status, and any warning.
 
-It offers itself once, at a natural breakpoint, never mid-task, and a "no" ends it. Nothing leaves the
-session unapproved. It never captures secrets, tokens, hostnames from `.env` files, customer or
-personal names, logs or chatter.
+The skill offers once, at a natural breakpoint, and a no ends it. Before your yes, it sends DocBrain only the file
+paths or a question, to find what's already recorded. It's told to leave out secrets, hostnames from `.env` files,
+customer and personal names, logs, and chat.
 
 ### Install it
 

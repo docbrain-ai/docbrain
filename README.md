@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong>Decision guardrails for coding agents.</strong><br/>
-  Your coding agent doesn't know why your code is the way it is, or that the doc it just trusted went stale. DocBrain does, and stops it. It runs on your infrastructure, with MIT client tooling and read-only access to your systems.
+  Your coding agent doesn't know why your code is the way it is, or that the doc it just trusted went stale. DocBrain does, and stops it. It runs on your infrastructure, with MIT client tooling, and writes to your systems only when you ask it to.
 </p>
 
 <p align="center">
@@ -104,7 +104,7 @@ For Cursor, VS Code, or stdio setup, see [coding agents](docs/agents.md) and [`e
 
 DocBrain runs a Rust server, PostgreSQL, OpenSearch, and Redis behind a single origin. On Kubernetes, the default Helm chart requests 950m CPU and 1.5 GiB of memory in all, and OpenSearch takes the largest share: 500m CPU and 1 GiB. The learning trainer is off by default, and its memory is capped at 8 GiB.
 
-Everything runs in your network and reads your connected sources without writing to them. Answers follow Confluence restrictions, Slack channel membership, and repository visibility once an admin turns on source permissions, which are off by default. API keys are hashed with Argon2. Client and verification code in [`crates/`](crates/) and [`tools/`](tools/) is MIT licensed; see [architecture](docs/architecture.md), [access control](docs/access-control.md), and [THREAT_MODEL.md](THREAT_MODEL.md).
+Everything runs in your network. DocBrain reads your systems, and writes to one only when you ask it to: a reply to a command, or a draft you approved. Answers follow Confluence restrictions, Slack channel membership, and repository visibility once an admin turns on source permissions, which are off by default. API keys are hashed with Argon2. Client and verification code in [`crates/`](crates/) and [`tools/`](tools/) is MIT licensed; see [architecture](docs/architecture.md), [access control](docs/access-control.md), and [THREAT_MODEL.md](THREAT_MODEL.md).
 
 ## Navigate
 

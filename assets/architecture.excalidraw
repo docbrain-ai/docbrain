@@ -572,13 +572,13 @@
       "versionNonce": 210866,
       "index": "a14",
       "boundElements": null,
-      "text": "Self-hosted.  Read-only.  Zero data egress.",
+      "text": "Self-hosted.  Read-only.",
       "fontSize": 16,
       "fontFamily": 2,
       "textAlign": "left",
       "verticalAlign": "top",
       "containerId": null,
-      "originalText": "Self-hosted.  Read-only.  Zero data egress.",
+      "originalText": "Self-hosted.  Read-only.",
       "autoResize": true,
       "lineHeight": 1.25
     }
