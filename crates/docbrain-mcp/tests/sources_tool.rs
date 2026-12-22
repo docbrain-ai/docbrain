@@ -275,6 +275,7 @@ async fn the_descriptions_say_which_tool_is_for_what() {
     assert!(described.contains("pass the files you are about to change as file_paths"), "M11: {described}");
     assert!(described.contains("No written answer"), "{described}");
     assert!(described.contains("A page's claim is a file path it names"), "a check that does not say what it checks: {described}");
+    assert!(described.contains("contradicted") && described.contains("don't rely on that note"), "{described}");
     let inputs = src["inputSchema"]["properties"].as_object().expect("properties");
     let names: Vec<&str> = inputs.keys().map(String::as_str).collect();
     for name in ["question", "spaces", "file_paths", "top_k"] {

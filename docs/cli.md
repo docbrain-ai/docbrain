@@ -329,6 +329,12 @@ repositories you can read, and the text says so. A check that couldn't be read, 
 time limit stopped, also says `Not checked` and why. If a newer server sends a check this CLI
 doesn't know, the CLI prints `not checked` with the server's words beside it.
 
+When the code contradicts a capture, the block has one more line: `Contradicted by the code:`,
+the reason, and the claims that don't match. Check the code before you rely on that capture. The
+check covers all the capture's claims in one phrase, so it can read *Not found in any repository
+you can read* above this line. If the line is missing, DocBrain found no contradiction that you
+may be told about. It doesn't mean the capture is right.
+
 After the sources come the decisions tied to the files you named, then one line for each of
 these:
 

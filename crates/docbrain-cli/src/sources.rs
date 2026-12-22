@@ -84,7 +84,7 @@ pub(crate) async fn run(
     Ok(())
 }
 
-/// The text form: one block per source (title, link, edit date, check, first passage line), the decisions tied to the
+/// The text form: one block per source (title, link, edit date, check, what contradicts it, first passage line), the decisions tied to the
 /// files, then one line each for a removed part of the question and for what was left out, hidden, degraded or not
 /// checked. Never an empty output: nothing found says why.
 fn render(reply: &Value) -> String {
@@ -228,6 +228,10 @@ fn blocks(sources: &[Value]) -> String {
             text(&s["link"]),
             check(&s["check"]),
         );
+        if let Some(line) = contradicted(&s["contradicted"]) {
+            block.push_str("\n   ");
+            block.push_str(&line);
+        }
         if let Some(line) = first_line(s["content"].as_str().unwrap_or_default()) {
             block.push_str("\n   ");
             block.push_str(&line);
@@ -271,6 +275,22 @@ fn check(c: &Value) -> String {
         Some(state) => state.to_owned(),
         None => "not checked: no reason given".to_owned(),
     }
+}
+
+/// What the code contradicts a note by, on one line: the server's words, then the claims it names. The check above it is
+/// one word for all the note's claims and may not say so.
+fn contradicted(c: &Value) -> Option<String> {
+    // An object with no words, which version 1 never sends, is still a contradiction: never dropped.
+    let said = c.as_object().map(|_| c["label"].as_str().or(c["state"].as_str()).unwrap_or("no reason given"))?;
+    let claims: Vec<String> = c["expressions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|e| e.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect();
+    let named = if claims.is_empty() { String::new() } else { format!(" ({})", claims.join(", ")) };
+    Some(format!("Contradicted by the code: {said}{named}"))
 }
 
 /// The first line of a passage with text on it, trimmed, cut on a character past [`FIRST_LINE_CHARS`].

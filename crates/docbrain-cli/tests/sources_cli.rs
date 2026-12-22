@@ -361,6 +361,34 @@ fn a_word_from_a_newer_server_reads_as_not_checked() {
     assert_eq!(unknown, "No source is shown, and this CLI does not know why (zz_a_later_word).\n");
 }
 
+/// A note the code contradicts says so on its own line, with the claims it names, even when its check reads
+/// "Not found". A claim of two code lines stays on that line. An entry with no `contradicted` prints what it did.
+/// Mutants: the line left out (`CliContradictionUnsaid`); its claims left out (`CliClaimsUnsaid`).
+#[test]
+fn the_text_form_says_the_code_contradicts_a_note() {
+    let note = |contradicted: Option<Value>| {
+        let mut one = json!([{"rank": 1, "id": "fragment:1", "document_id": "fragment:1", "kind": "capture", "title": "T", "link": "L",
+            "space": "ENG", "source_type": "fragment", "heading": null, "position": 0, "content": "a line", "edited": "undated",
+            "copy": {"not_checked": "none_on_record"},
+            "check": {"state": "not_found_where_you_can_read", "label": "Not found in any repository you can read"}, "stale_claims": []}]);
+        if let Some(c) = contradicted {
+            one[0]["contradicted"] = c;
+        }
+        text_of(reply("some", one, 0, Value::Null, Value::Null, json!({"not_checked": "no_files_named"})))
+    };
+    assert_eq!(note(None), "1. T\n   L\n   undated · Not found in any repository you can read\n   a line\n");
+    assert_eq!(
+        note(Some(json!({"state": "does_not_match", "label": "Does not match the connected repository",
+                         "expressions": ["svc/retry.rs#max=3", "github:acme/app:a.rs#let a = 1;\ngithub:acme/app:a.rs#let b = 2;"]}))),
+        "1. T\n   L\n   undated · Not found in any repository you can read\n   \
+         Contradicted by the code: Does not match the connected repository (svc/retry.rs#max=3, github:acme/app:a.rs#let a = 1; github:acme/app:a.rs#let b = 2;)\n   a line\n"
+    );
+    assert_eq!(
+        note(Some(json!({"state": "code_changed", "label": "Code it rests on changed", "expressions": []}))),
+        "1. T\n   L\n   undated · Not found in any repository you can read\n   Contradicted by the code: Code it rests on changed\n   a line\n"
+    );
+}
+
 /// A first passage line longer than the cap is cut on a character, never inside one, and says it was cut.
 #[test]
 fn a_long_first_line_is_cut_on_a_character() {

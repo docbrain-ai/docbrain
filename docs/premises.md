@@ -110,9 +110,9 @@ For a reader who cannot read every listing, a claim whose path (or, for a versio
 claim, whose file) no readable listing holds, and whose recorded holder they cannot read, reads *Not
 found in any repository you can read* where it would otherwise say it holds, broke, was last
 verified, or that its value differs; its raw `state` reads `dormant` and its `state_changed_at` the
-time the claim was written. An answer leaves out the text of a capture whose check reads *Code it
-rests on changed*, *Does not match the connected repository* or *Broken*, going by the claims the
-reader is told of. When a claim is about a repository they cannot read, it leaves the capture out only
+time the claim was written. An answer leaves out the text of a capture when any claim the reader is
+told of reads *Code it rests on changed*, *Does not match the connected repository* or *Broken*,
+whatever its other claims read. When a claim is about a repository they cannot read, it leaves the capture out only
 if that claim once held there and then broke, and says only that the capture "rests on a claim that no
 longer holds". A capture whose only such claim never matched stays in their answer, marked *Not found
 in any repository you can read*.

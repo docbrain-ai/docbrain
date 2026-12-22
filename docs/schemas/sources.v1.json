@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docbrain.ai/schemas/sources.v1.json",
   "title": "Sources (docbrain-sources, version 1)",
-  "description": "What DocBrain holds on a question, for an agent that checks sources itself: the retrieved sources, one entry per passage, and the facts code decides about each (a capture's code check, broken claims with their basis, each copy's edit date and whether it is behind its page, the decisions tied to the files named). No prose and no model judgement. A fact that was not checked says why: none on record, none settled by a check, the claims may be older than the page's text, the read failed, or the turn stopped at its limit. Version 1 grows: a later server may send fields and words this copy does not name. Ignore a field you do not know. The words a field can hold are listed in its examples; read a word you do not know as not checked, never as a finding and never as no problem found. A breaking change is version 2.",
+  "description": "What DocBrain holds on a question, for an agent that checks sources itself: the retrieved sources, one entry per passage, and the facts code decides about each (a capture's code check and whether the code contradicts it, broken claims with their basis, each copy's edit date and whether it is behind its page, the decisions tied to the files named). No prose and no model judgement. A fact that was not checked says why: none on record, none settled by a check, the claims may be older than the page's text, the read failed, or the turn stopped at its limit. Version 1 grows: a later server may send fields and words this copy does not name. Ignore a field you do not know. The words a field can hold are listed in its examples; read a word you do not know as not checked, never as a finding and never as no problem found. A breaking change is version 2.",
   "type": "object",
   "required": ["format", "version", "question", "refused", "found", "live_state", "sources", "cutoff", "left_out", "more", "stale_claims", "decisions", "access", "degraded", "not_checked", "stopped_at"],
   "$defs": {
@@ -71,6 +71,17 @@
             "label": { "type": "string" },
             "why": { "type": "string", "examples": ["none_on_record", "none_settled", "claims_may_be_older", "read_failed", "stopped_at_turn_limit"] },
             "claims": { "$ref": "#/$defs/claims" }
+          }
+        },
+        "contradicted": {
+          "description": "Present only for a capture that the code contradicts, by at least one claim you may be told about: don't rely on its content before you check the code. state is code_changed, does_not_match or broken, the first that applies, and label is its words; a state you do not know is still a contradiction. check is one word for all the capture's claims, so it can read not_found beside this. When the field is absent, no contradiction was found that you may be told about; it doesn't mean the capture is right.",
+          "type": "object",
+          "required": ["state", "label", "expressions"],
+          "properties": {
+            "state": { "$ref": "#/$defs/code_check" },
+            "label": { "type": "string" },
+            "expressions": { "type": "array", "items": { "type": "string" },
+                             "description": "The claims that never matched the code, or that broke with no date, as the capture states them. A claim with a dated break is in stale_claims instead, so the list can be empty." }
           }
         },
         "fragment_id": { "$ref": "#/$defs/uuid" },
