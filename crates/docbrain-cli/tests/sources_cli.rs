@@ -314,6 +314,52 @@ fn the_text_form_lists_the_decisions_tied_to_the_files() {
     );
 }
 
+/// One source with this check, in the text form: the line that holds its date and its check.
+fn check_line(check: Value) -> String {
+    let one = json!([{"rank": 1, "id": "ENG-1", "document_id": "ENG-1", "kind": "document", "title": "T", "link": "L",
+        "space": "ENG", "source_type": "confluence", "heading": null, "position": 0, "content": "a line", "edited": "undated", "copy": "current",
+        "check": check, "stale_claims": []}]);
+    let text = text_of(reply("some", one, 0, Value::Null, Value::Null, json!({"not_checked": "no_files_named"})));
+    text.lines().nth(2).and_then(|l| l.strip_prefix("   undated · ")).unwrap_or_else(|| panic!("{text}")).to_owned()
+}
+
+/// #1319: what was checked is said in the server's own words, so the CLI and an agent reading the reply see the same.
+/// Mutant: the CLI's own words for a check that is not made.
+#[test]
+fn the_text_form_says_a_pages_check_in_the_servers_words() {
+    for check in [
+        json!({"state": "not_checked", "why": "none_on_record", "label": "Not checked: no claim on record"}),
+        json!({"state": "not_checked", "why": "none_settled", "label": "5 claims on record, none settled by a check", "claims": {"checked": 0, "total": 5}}),
+        json!({"state": "no_break_found", "label": "No break found: 3 of 11 claims checked against the code, the other 8 not settled", "claims": {"checked": 3, "total": 11}}),
+        json!({"state": "broken", "label": "Broken"}),
+    ] {
+        assert_eq!(check_line(check.clone()), check["label"].as_str().expect("a label"));
+    }
+}
+
+/// #1319: version 1 may gain words. A state this CLI does not know reads as not checked, with the server's words beside
+/// it, never as a finding of its own; every state the published schema names is one it knows. A `found` it does not know
+/// is never "no source found". Mutants: an unknown state's label shown as a check; an unknown `found` read as none.
+#[test]
+fn a_word_from_a_newer_server_reads_as_not_checked() {
+    let schema = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/schemas/sources.v1.json")).expect("the published schema");
+    let schema: Value = serde_json::from_str(&schema).expect("JSON");
+    let states = schema["$defs"]["source"]["properties"]["check"]["properties"]["state"]["examples"].as_array().expect("the states version 1 names").clone();
+    assert!(states.len() > 5, "{states:?}");
+    for state in states.iter().filter(|s| **s != "not_checked") {
+        assert_eq!(check_line(json!({"state": state, "label": "The server's words"})), "The server's words", "{state}");
+    }
+    assert_eq!(
+        check_line(json!({"state": "zz_a_later_word", "label": "Checked by a later rule"})),
+        "not checked: this CLI does not know zz_a_later_word (Checked by a later rule)"
+    );
+    assert_eq!(check_line(json!({"state": "zz_a_later_word"})), "not checked: this CLI does not know zz_a_later_word");
+    assert_eq!(check_line(json!({"state": "not_checked", "why": "zz_a_later_word"})), "not checked: zz_a_later_word");
+
+    let unknown = text_of(reply("zz_a_later_word", json!([]), 0, Value::Null, Value::Null, json!({"not_checked": "no_files_named"})));
+    assert_eq!(unknown, "No source is shown, and this CLI does not know why (zz_a_later_word).\n");
+}
+
 /// A first passage line longer than the cap is cut on a character, never inside one, and says it was cut.
 #[test]
 fn a_long_first_line_is_cut_on_a_character() {

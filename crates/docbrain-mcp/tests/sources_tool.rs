@@ -241,6 +241,27 @@ async fn output_schema_is_listed_only_from_2025_06_18() {
     assert!(listed(&http, "docbrain_sources").get("outputSchema").is_some(), "the HTTP door's list carries it");
 }
 
+/// #1319: version 1 may gain fields and words. A reply that holds some this connector does not know is carried whole;
+/// the listed `outputSchema` closes no object and no list of words, and tells the host how to read one it does not know.
+/// Mutant: a word list closed in the listed schema.
+#[tokio::test]
+async fn a_newer_servers_fields_and_words_are_carried_and_the_schema_says_how_to_read_them() {
+    let mut newer: Value = serde_json::from_str(BODY).expect("the fixture is JSON");
+    newer["found"] = json!("zz_a_later_word");
+    newer["sources"][0]["check"] = json!({"state": "zz_a_later_word", "label": "Checked by a later rule", "zz_added_later": 1});
+    let server = McpServer::with_backend(Recording::answering(200, &newer.to_string()));
+    let result = sources(&server, json!({"question": "q"})).await;
+    assert_ne!(result["isError"], json!(true), "{result}");
+    assert_eq!(result["structuredContent"], newer);
+
+    let list = McpServer::with_backend(Recording::answering(200, BODY)).tools_list();
+    let schema = &listed(&list, "docbrain_sources")["outputSchema"];
+    let text = schema.to_string();
+    assert!(!text.contains("\"enum\"") && !text.contains("additionalProperties"), "{schema:#}");
+    let how = schema["description"].as_str().expect("a description");
+    assert!(how.contains("Ignore a field you do not know") && how.contains("read a word you do not know as not checked"), "{how}");
+}
+
 /// Piece 1's L4 and M11: the two descriptions say which tool is for a written answer and which for an agent that
 /// checks sources itself, and `docbrain_sources`, in a checkout, asks for the files about to change.
 #[tokio::test]

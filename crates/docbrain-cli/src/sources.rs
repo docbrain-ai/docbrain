@@ -146,6 +146,7 @@ fn nothing_found(reply: &Value) -> String {
             (None, Some(stage)) => format!("Not searched: the turn stopped at {stage}."),
             (None, None) => "Not searched.".to_owned(),
         },
+        Some(word) if !matches!(word, "none" | "some") => format!("No source is shown, and this CLI does not know why ({word})."),
         _ => match (full_denial(&reply["access"]), reply["cutoff"]["below_floor"].as_u64().filter(|n| *n > 0)) {
             (Some(line), _) => line,
             (None, Some(n)) => format!("No source found above the floor ({n} below it)."),
@@ -236,15 +237,39 @@ fn blocks(sources: &[Value]) -> String {
     out.join("\n\n")
 }
 
-/// A source's check: the server's label, or why it was not checked.
+/// The states of a check version 1 names (`docs/schemas/sources.v1.json`), `not_checked` apart.
+const CHECK_STATES: [&str; 10] = [
+    "checked_against_code",
+    "code_changed",
+    "not_checked_against_code",
+    "cannot_be_checked_now",
+    "not_found",
+    "not_found_where_you_can_read",
+    "does_not_match",
+    "broken",
+    "line_gone",
+    "no_break_found",
+];
+
+/// A source's check: the server's own words for it, or why it was not checked. A state this client does not know, from a
+/// newer server, is said as not checked with the server's words beside it, as the schema tells every consumer (#1319).
 fn check(c: &Value) -> String {
-    if let Some(label) = c["label"].as_str() {
+    let label = c["label"].as_str();
+    match c["state"].as_str() {
+        Some(state) if state != "not_checked" && !CHECK_STATES.contains(&state) => {
+            let said = label.map(|l| format!(" ({l})")).unwrap_or_default();
+            return format!("not checked: this CLI does not know {state}{said}");
+        }
+        _ => {}
+    }
+    if let Some(label) = label {
         return label.to_owned();
     }
     match c["state"].as_str() {
         Some("not_checked") => {
             let why = match c["why"].as_str() {
                 Some("none_on_record") => "none on record",
+                Some("none_settled") => "no claim on record was settled by a check",
                 Some("read_failed") => "the read failed",
                 Some("stopped_at_turn_limit") => "stopped at the turn limit",
                 Some(other) => other,

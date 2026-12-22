@@ -312,10 +312,21 @@ classify and rewrite your question, as `docbrain ask` does. Any API key with the
 can call it.
 
 The text form prints one block per source: its title, its link, its edit date (or `undated`),
-its check, and the first line of its passage. A check is what DocBrain's code decided about
-the source, such as a capture's check against the code or a broken claim in a document. A
-source DocBrain didn't check says `not checked` and why: nothing is on record, the read
-failed, or the turn stopped at its time limit. After the sources come the decisions tied to
+its check, and the first line of its passage. For a capture, the check is against the code it
+cites. For a document, DocBrain checks the claims it recorded from the page, such as a file
+path, and the check reads one of four ways:
+
+- `Not checked: no claim on record`
+- `5 claims on record, none settled by a check`: nothing has checked them yet, or
+  the check couldn't find what they name in a connected repository.
+- `No break found: 3 of 11 claims checked against the code, the other 8 not settled`: this says
+  what DocBrain checked, not that the page is right.
+- `Broken`: something the page claims was in the code and isn't now.
+
+If your key is limited to some spaces or sources, the counts cover only claims about
+repositories you can read, and the text says so. A check that couldn't be read, or that the
+time limit stopped, also says `Not checked` and why. If a newer server sends a check this CLI
+doesn't know, the CLI prints `not checked` with the server's words beside it. After the sources come the decisions tied to
 the files you named, then one line for each of these:
 
 - Part of your question was removed before the search: a value that looked like a secret, or
