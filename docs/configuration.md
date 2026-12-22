@@ -801,7 +801,7 @@ The scheduler and sync engine for HTTP connectors. Set in the `connectors:` bloc
 | `CONNECTOR_SYNC_TIMEOUT_SECS` | `3600` | Seconds one whole sync may run (the default is one hour). |
 | `CONNECTOR_MAX_RESPONSE_BYTES` | `10485760` | Largest response body accepted from a connector, in bytes (10 MB). |
 | `CONNECTOR_CIRCUIT_BREAKER_THRESHOLD` | `5` | Failures in a row after which a connector is switched off. |
-| `CONNECTOR_ALLOW_INTERNAL` | `false` | Let connectors call private or internal addresses. Leave it off unless a connector genuinely lives on your network, because it removes the guard against server-side request forgery. |
+| `CONNECTOR_ALLOW_INTERNAL` | `false` | Let connectors call private or internal addresses. Redirects follow the same rule. Leave it off unless a connector genuinely lives on your network, because it removes the guard against server-side request forgery. |
 
 ## Chunking
 
@@ -1517,7 +1517,7 @@ The internal event bus is always on. These settings size it and govern the webho
 | `WEBHOOK_DELIVERY_TIMEOUT_SECONDS` | `10` | Seconds one webhook delivery attempt may take. Held between 1 and 60. |
 | `WEBHOOK_CIRCUIT_BREAKER_THRESHOLD` | `10` | Failed deliveries in a row after which a webhook subscription is switched off. Held between 3 and 100. |
 | `WEBHOOK_MAX_RETRIES` | `4` | Delivery attempts, counting the first. Held between 1 and 10. |
-| `ALLOW_INTERNAL_WEBHOOKS` | `false` | `true` or `1` lets a webhook target localhost or a private address. Off, those targets are refused. Turn it on only when the receiver is on your own network. |
+| `ALLOW_INTERNAL_WEBHOOKS` | `false` | `true` or `1` lets a webhook target localhost or a private address. Off, those targets are refused. Redirects follow the same rule. Turn it on only when the receiver is on your own network. |
 
 ### Governance SLA checker
 
