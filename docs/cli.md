@@ -332,8 +332,12 @@ doesn't know, the CLI prints `not checked` with the server's words beside it.
 When the code contradicts a capture, the block has one more line: `Contradicted by the code:`,
 the reason, and the claims that don't match. Check the code before you rely on that capture. The
 check covers all the capture's claims in one phrase, so it can read *Not found in any repository
-you can read* above this line. If the line is missing, DocBrain found no contradiction that you
-may be told about. It doesn't mean the capture is right.
+you can read* above this line.
+
+If a claim in a capture or a page no longer holds, the block has a line for it that starts with
+`⚠`. When the claim is about a repository you can't read, the line doesn't name the claim, and
+the claim doesn't add a `Contradicted by the code:` line. So a block without that line doesn't mean
+the capture is right: read its check and its `⚠` lines too.
 
 After the sources come the decisions tied to the files you named. If a newer decision has
 overtaken one of them, an `Overtaken by` line under it names the newer decision, its date, and

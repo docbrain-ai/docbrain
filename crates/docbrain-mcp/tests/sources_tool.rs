@@ -260,6 +260,8 @@ async fn a_newer_servers_fields_and_words_are_carried_and_the_schema_says_how_to
     assert!(!text.contains("\"enum\"") && !text.contains("additionalProperties"), "{schema:#}");
     let how = schema["description"].as_str().expect("a description");
     assert!(how.contains("Ignore a field you do not know") && how.contains("read a word you do not know as not checked"), "{how}");
+    // The one exception (#1357): read as not checked, a new word there would drop a contradiction.
+    assert!(how.contains("except in contradicted, where any state is a contradiction"), "{how}");
 }
 
 /// Piece 1's L4 and M11: the two descriptions say which tool is for a written answer and which for an agent that

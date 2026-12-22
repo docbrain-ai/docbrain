@@ -61,7 +61,7 @@ const BODY: &str = "{\"version\":1,  \"format\":\"docbrain-sources\",\n \"zz_add
 \"not_checked\":[{\"what\":\"conflicts between sources\",\"why\":\"no code decides one yet\"}],\"stopped_at\":null}";
 
 /// What the text form prints for [`BODY`]: one block per source (the second passage of the first is not a block of
-/// its own), each with its first non-blank passage line, then the degraded and not-checked lines.
+/// its own), each with its broken claims' notes and its first non-blank passage line, then the degraded and not-checked lines.
 const TEXT: &str = "1. Payment worker retries
    https://wiki.example.invalid/ENG-1
    edited 2026-11-02 · Not checked: no claim on record
@@ -70,6 +70,7 @@ const TEXT: &str = "1. Payment worker retries
 2. Keep the retry budget at three
    https://docbrain.example.invalid/captures/0b9c3f5e-6a1d-4d8e-9f2a-3c4b5d6e7f80
    undated · Code changed since it was checked
+   changed
    We keep three attempts because the provider rate-limits.
 
 degraded: rewrite: the rewrite model failed; the question was searched as asked
@@ -412,6 +413,40 @@ fn the_text_form_says_which_newer_decision_overtook_one() {
          \x20 Overtaken by decision 1b9c3f5e-6a1d-4d8e-9f2a-3c4b5d6e7f83, 2026-12-05: https://docbrain.example.invalid/captures/13\n\
          \x20 Overtaken by caveat 1b9c3f5e-6a1d-4d8e-9f2a-3c4b5d6e7f84, 2026-12-06: https://docbrain.example.invalid/captures/14\n\
          - decision: Decision 2 (code still there) https://docbrain.example.invalid/captures/2\n"
+    );
+}
+
+/// A source's broken claims are told in its block, in the server's words: the unnamed one of a note whose check reads
+/// "Not found" and that has no `contradicted` is told nowhere else. Each on one line, in its own source's block, for a page
+/// too; an index the reply holds no words for is still said. Mutants: the notes left out (`CliStaleClaimsUnsaid`); every
+/// block given every claim (`CliStaleClaimsOfAll`).
+#[test]
+fn the_text_form_says_which_claims_of_a_source_no_longer_hold() {
+    const UNNAMED: &str = "⚠ Out of date: this answer draws on a note with a claim that no longer holds. \
+        Not found in any repository you can read. Check it before relying on this.";
+    let one = |rank: u64, kind: &str, label: &str, stale: Value| {
+        json!({"rank": rank, "id": format!("{kind}:{rank}"), "document_id": format!("{kind}:{rank}"), "kind": kind, "title": "T", "link": "L",
+               "space": "ENG", "source_type": "x", "heading": null, "position": 0, "content": "a line", "edited": "undated",
+               "copy": "current", "check": {"state": "broken", "label": label}, "stale_claims": stale})
+    };
+    let sources = json!([
+        one(1, "capture", "Not found in any repository you can read", json!([1])),
+        one(2, "document", "Broken", json!([0, 2])),
+        one(3, "document", "Not checked", json!([])),
+        one(4, "document", "Broken", json!([9])),
+    ]);
+    let mut body: Value =
+        serde_json::from_str(&reply("some", sources, 0, Value::Null, Value::Null, json!({"not_checked": "no_files_named"}))).expect("JSON");
+    let claim = |note: &str| json!({"expression": "", "asserted": null, "current": null, "basis": "b", "note": note});
+    body["stale_claims"] = json!([claim("the first,\n  on two lines"), claim(UNNAMED), claim("the second")]);
+    assert_eq!(
+        text_of(body.to_string()),
+        format!(
+            "1. T\n   L\n   undated · Not found in any repository you can read\n   {UNNAMED}\n   a line\n\n\
+             2. T\n   L\n   undated · Broken\n   the first, on two lines\n   the second\n   a line\n\n\
+             3. T\n   L\n   undated · Not checked\n   a line\n\n\
+             4. T\n   L\n   undated · Broken\n   ⚠ Out of date: a claim that no longer holds (the server sent no words for it)\n   a line\n"
+        )
     );
 }
 

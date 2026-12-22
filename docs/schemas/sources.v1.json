@@ -74,7 +74,7 @@
           }
         },
         "contradicted": {
-          "description": "Present only for a capture that the code contradicts, by at least one claim you may be told about: don't rely on its content before you check the code. state is code_changed, does_not_match or broken, the first that applies, and label is its words; a state you do not know is still a contradiction. check is one word for all the capture's claims, so it can read not_found beside this. When the field is absent, no contradiction was found that you may be told about; it doesn't mean the capture is right.",
+          "description": "Present only for a capture that the code contradicts, by at least one claim that can be named to you: don't rely on its content before you check the code. state is code_changed, does_not_match or broken, the first that applies, and label is its words; a state you do not know is still a contradiction. check is one word for all the capture's claims, so it can read not_found beside this. When the field is absent, no claim that can be named to you contradicts the capture, or its claims weren't read; it doesn't mean the capture is right. Read check and stale_claims too: check says when the claims weren't read, and a claim that broke in a repository you can't read is told in stale_claims alone, unnamed.",
           "type": "object",
           "required": ["state", "label", "expressions"],
           "properties": {

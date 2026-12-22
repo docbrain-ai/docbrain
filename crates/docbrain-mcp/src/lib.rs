@@ -1953,7 +1953,7 @@ const SOURCES_FILES_SENTENCE: &str =
 fn sources_output_schema() -> Value {
     json!({
         "type": "object",
-        "description": "docbrain-sources version 1: docs/schemas/sources.v1.json. Ignore a field you do not know, and read a word you do not know as not checked.",
+        "description": "docbrain-sources version 1: docs/schemas/sources.v1.json. Ignore a field you do not know, and read a word you do not know as not checked, except in contradicted, where any state is a contradiction.",
         "required": ["format", "version", "question", "refused", "found", "live_state", "sources", "cutoff", "left_out",
                      "more", "stale_claims", "decisions", "access", "degraded", "not_checked", "stopped_at"],
         "properties": {
