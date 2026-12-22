@@ -111,8 +111,8 @@ One capture per fact. Fill `resources/capture-template.md`; finished examples ar
   ("about to commit", "before I commit", "the message will say", "record why I changed"), and when
   one is present the diff is the anchor: the intent, the files and the message go through
   `docbrain_commit_capture`, never an annotation on lines that are about to change. Send `file_paths`:
-  DocBrain turns each changed file into a premise and flags the capture the day one of them moves or
-  disappears, so the file list is what keeps a commit capture checkable: without it nothing can ever
+  DocBrain turns each of the first ten changed files into a premise and flags the capture the day one of them
+  moves or disappears, so the file list is what keeps a commit capture checkable: without it nothing can ever
   tell whether the reasoning still holds. Everything else (a fix, a procedure, a caveat, a fact)
   goes through `docbrain_annotate`, anchored to the lines that hold it. A change that is already
   committed is not a commit capture: it is a fact about the file, whatever commit put it there, so do
@@ -126,9 +126,9 @@ One capture per fact. Fill `resources/capture-template.md`; finished examples ar
   reasoning rests on beyond the files it changed. Every premise path must exist in the repository right
   now: check it before you show or send the draft; a path that does not exist is not a premise, and a wrong one
   goes silent forever. DocBrain re-checks the paths and flags the capture the day one disappears. A
-  capture is served the moment it is written, labeled with who wrote it and what checks it: with
-  premises that hold it reads *Cited code still there*; with none it reads *Not checked against code*.
-  Declaring the premises is what earns the first label.
+  capture is served the moment it is written, unless DocBrain holds it for you to read first. It's labeled
+  with who wrote it and what checks it: with premises that hold it reads *Cited code still there*; with none
+  it reads *Not checked against code*. Declaring the premises is what earns the first label.
 - When the capture relies on something another team's or a library's code provides (a module, a
   file, an entry point you import or call) and that thing is a file, the premise names the exact
   file that provides it, never its directory: a directory goes on existing after the one file in it

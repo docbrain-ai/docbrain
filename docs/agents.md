@@ -145,7 +145,7 @@ If an array item is missing required fields (`premise_type`, `expression`) or ha
 
 **Commit captures declare theirs by listing the files:**
 
-`docbrain_commit_capture` records why a change was made. Every path in its `file_paths` list becomes a `path` premise on the server, so the capture is checked against the files it describes and is flagged when one of them moves or disappears — send the file list, or nothing will ever be able to tell whether the reasoning still holds. Its `premises` array is for what the reasoning rests on beyond the files the commit touched.
+`docbrain_commit_capture` records why a change was made. Each of the first ten changed files in its `file_paths` list becomes a `path` premise on the server, so the capture is checked against the files it describes and is flagged when one of them moves or disappears — send the file list, or nothing will ever be able to tell whether the reasoning still holds. Its `premises` array is for what the reasoning rests on beyond the files the commit touched.
 
 ## The skill
 

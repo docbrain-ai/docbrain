@@ -33,6 +33,8 @@ installing the `docbrain` CLI shows them.
 
 Read what comes back before you edit, and don't ask again about a file you already checked in this session.
 
+If the decision and your change disagree, stop and tell the person before you edit.
+
 DocBrain's hook also runs on every write. Claude Code hands you the team's decisions for that file together with the
 write's result, so read them before your next step. If that write goes against one of them, say so at once and
 offer to undo it.
@@ -86,12 +88,17 @@ DocBrain knows about the page:
 |-|-|
 | The page's `check` has the state `broken` | DocBrain found something on the page that's no longer true. The numbers in the page's `stale_claims` point into the reply's own `stale_claims` list, counting from 0. If your claim is there, don't rely on it: tell the person what the page says, what DocBrain found, and the link. |
 | The page's `copy` has `behind_since` | The page changed after DocBrain read it. Open the page itself before you rely on it. |
+| The page's `check` has the state `no_break_found` | DocBrain checked some of the page's claims and found none broken. Its `claims` says how many. That doesn't confirm your claim. |
 | The page's `check` has the state `not_checked` | DocBrain can't say whether the page is right. Tell the person what the page says and its date, and that it isn't checked. Never call it confirmed or wrong. |
 | `found` is `none` | DocBrain found nothing on this that you're allowed to read. That doesn't make the claim false. |
 | `found` is `not_searched` | DocBrain refused the question or ran out of time. Say so, and never read it as "nothing found". |
 
-For a capture, the `label` in its `check` is one of the verdicts in the first table. This call doesn't compare sources
-with each other, and it doesn't read live systems. When two sources disagree, give both with their dates.
+For a capture, look up the `label` in its `check` in the first table. If the capture has `contradicted`, go by the
+`label` in there instead. If its `stale_claims` isn't empty, something it says is no longer true, whatever its `check`
+says. A `not_checked` state means DocBrain couldn't read its checks.
+
+This call doesn't compare sources with each other, and it doesn't read live systems. When two sources disagree, give
+both with their dates.
 
 A DocBrain server from before 1.7.0 doesn't have this call: the command fails with a 404, and the tool is missing or
 says the server is older. Tell the person in one line that DocBrain didn't check the claim and why, and open the page
