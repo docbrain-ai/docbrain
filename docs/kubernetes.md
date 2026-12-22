@@ -654,12 +654,6 @@ connections. The commands are for a release named `docbrain` ([Upgrade](#upgrade
     With `existingSecret`, change `POSTGRES_PASSWORD` in your Secret and run
     `kubectl rollout restart deployment/docbrain-server` in place of the upgrade.
 
-5. If you run the trainer, restart it too, because it doesn't restart by itself:
-
-    ```bash
-    kubectl rollout restart deployment/docbrain-trainer
-    ```
-
 If the server's log says `password authentication failed`, the two values differ: repeat step 3 with the password from
 your values file. `helm rollback` to a revision from before this change brings the old password back to the server, so
 set the old one in the database as well.
