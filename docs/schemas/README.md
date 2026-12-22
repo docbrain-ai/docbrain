@@ -22,23 +22,49 @@ change is `kf/2`, served beside `kf/1`.
 
 What DocBrain holds on a question, for an agent that reads and checks the sources itself:
 the ranked sources, one entry per passage, and the facts DocBrain's code decides about each.
-Those facts are a capture's check against the code, broken claims with their basis, each
-copy's edit date and whether it's behind its page, and the team decisions tied to the files
-the caller names. It carries no written answer and no model's judgment. Produced by
-`POST /api/v1/sources`, `docbrain sources --json` (the server's reply, byte for byte), and the
-MCP tool `docbrain_sources` (as `structuredContent`). Any tool may produce or consume it.
+Those facts are a capture's check against the code and whether the code contradicts it, how many
+of a page's claims were checked, broken claims with their basis, each copy's edit date and whether
+it's behind its page, and the team decisions tied to the files the caller names. It carries no
+written answer and no model's judgment. Produced by `POST /api/v1/sources`, `docbrain sources
+--json` (the server's reply, byte for byte), and the MCP tool `docbrain_sources` (as
+`structuredContent`). Any tool may produce or consume it.
 
-A fact that wasn't read says why, with one of three values: `none_on_record`, `read_failed`,
-or `stopped_at_turn_limit`. A consumer never reads a missing fact as "holds". `found` says
-whether the search ran: `none` means it ran and found nothing readable above the floor, and
-`not_searched` means the question was refused or the turn stopped first.
+A fact that wasn't checked says why: `none_on_record`, `none_settled`, `claims_may_be_older`,
+`read_failed`, or `stopped_at_turn_limit`. A document's check separates five cases, and `label`
+says each in words:
 
-The schema refuses a field it doesn't name, so a producer can't add one by accident. Version 1
-changes only by adding optional fields, and a breaking change is version 2. A newer server can
-send a field that an older copy of the schema refuses, so validate a reply with the schema from
-the same release as the server that sent it, and ignore any field you don't know. The MCP tool's
-`outputSchema` is open for the same reason: a host that checks `structuredContent` against it
-doesn't refuse a reply from a newer server.
+| The page | `state` | Also sent |
+|-|-|-|
+| no claim on record | `not_checked` | `why`: `none_on_record` |
+| claims on record, none settled by a check | `not_checked` | `why`: `none_settled`, and `claims` |
+| claims on record, read before the page was last indexed | `not_checked` | `why`: `claims_may_be_older` |
+| at least one claim checked, none broken | `no_break_found` | `claims`: how many were checked, of how many |
+| a broken claim | `broken` | `stale_claims`: which ones |
+
+A page's claim is a file path it names. `no_break_found` says a connected repository held at
+least one of those paths at the last check, and that none broke. It doesn't say the page is
+right, or that it answers the question. For a caller limited to some spaces or sources, the
+counts and the first two cases cover only claims about repositories they can read, and `label`
+says so. A consumer never reads a missing fact as a good one.
+
+A capture's `check` is one word for all its claims. When a claim the caller may be told about is
+contradicted by the code, the entry also has `contradicted`, with the check that says so and the
+claims it names, whatever `check` reads. A `state` you don't know there is still a
+contradiction. The field is never null. Without it, no contradiction
+was found that the caller may be told about.
+
+`found` says whether the search ran: `none` means it ran and found nothing readable above the
+floor, and `not_searched` means the question was refused or the turn stopped first.
+
+Version 1 grows by adding fields and words, and a breaking change is version 2. The schema
+accepts both, so any copy of it validates a reply from a newer server. If you read the format,
+follow two rules:
+
+- Ignore a field you don't know.
+- Read a word you don't know as "not checked", never as a finding and never as "no problem
+  found". The words a field can hold today are its `examples` in the schema.
+
+The MCP tool's `outputSchema` is open in the same way.
 
 ## Outbound webhooks and event streams
 

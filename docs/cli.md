@@ -312,11 +312,31 @@ classify and rewrite your question, as `docbrain ask` does. Any API key with the
 can call it.
 
 The text form prints one block per source: its title, its link, its edit date (or `undated`),
-its check, and the first line of its passage. A check is what DocBrain's code decided about
-the source, such as a capture's check against the code or a broken claim in a document. A
-source DocBrain didn't check says `not checked` and why: nothing is on record, the read
-failed, or the turn stopped at its time limit. After the sources come the decisions tied to
-the files you named, then one line for each of these:
+its check, and the first line of its passage. For a capture, the check is against the code it
+cites. For a document, a claim is a file path the page names, and DocBrain checks whether a
+connected repository holds that path. The check reads one of five ways:
+
+| The check | What it means |
+|-|-|
+| `Not checked: no claim on record` | DocBrain has recorded no file path from the page. |
+| `5 claims on record, none settled by a check` | No check has run yet, the check found no such path, or the path can't be checked. |
+| `Not checked: the page's claims may come from an earlier version of it` | DocBrain hasn't read the page's claims again since it last indexed the page. |
+| `No break found: 3 of 11 claims checked against the code, the other 8 not settled` | A connected repository held three of the paths at the last check. It doesn't mean the page is right. |
+| `Broken` | A path the page names was in the code and isn't now. |
+
+If your key is limited to some spaces or sources, the counts cover only claims about
+repositories you can read, and the text says so. A check that couldn't be read, or that the
+time limit stopped, also says `Not checked` and why. If a newer server sends a check this CLI
+doesn't know, the CLI prints `not checked` with the server's words beside it.
+
+When the code contradicts a capture, the block has one more line: `Contradicted by the code:`,
+the reason, and the claims that don't match. Check the code before you rely on that capture. The
+check covers all the capture's claims in one phrase, so it can read *Not found in any repository
+you can read* above this line. If the line is missing, DocBrain found no contradiction that you
+may be told about. It doesn't mean the capture is right.
+
+After the sources come the decisions tied to the files you named, then one line for each of
+these:
 
 - Part of your question was removed before the search: a value that looked like a secret, or
   encoded text DocBrain couldn't check. The line shows the question as it was searched.

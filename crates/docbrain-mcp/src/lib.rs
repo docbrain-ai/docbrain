@@ -1920,7 +1920,7 @@ const START_NEW_CONVERSATION: &str = "start a new conversation: omit session_id"
 
 /// `docbrain_sources`' description (#1201, piece 1's L4 and M11): which tool is for what, in plain words, and the files
 /// to pass.
-const SOURCES_DESCRIPTION: &str = "For an agent that reads and checks the sources itself: what DocBrain holds on a question, ranked, with each source's link and passages and the facts DocBrain's code decides about it: its edit date, whether DocBrain's copy is behind the page, a capture's check against the code, and any broken claim in it. A fact that was not checked says why. No written answer and no model judgement. Before changing code, pass the files you are about to change as file_paths: the team decisions tied to them come back too. For a written answer, call docbrain_ask.";
+const SOURCES_DESCRIPTION: &str = "For an agent that reads and checks the sources itself: what DocBrain holds on a question, ranked, with each source's link and passages and the facts DocBrain's code decides about it. Those are its edit date, whether DocBrain's copy is behind the page, and what the code checked. A capture is checked against the code. When a capture carries contradicted, the code contradicts it: don't rely on that note until you have checked the code. For a page, the check says how many of its claims were checked and whether one broke. A page's claim is a file path it names: checked means a connected repository held that path at the last check, not that the page is right. A fact that was not checked says why. No written answer and no model judgement. Before changing code, pass the files you are about to change as file_paths: the team decisions tied to them come back too. For a written answer, call docbrain_ask.";
 
 /// The sentence of [`SOURCES_DESCRIPTION`] that asks for `file_paths`, left out where the tool lists none.
 const SOURCES_FILES_SENTENCE: &str =
@@ -1928,12 +1928,12 @@ const SOURCES_FILES_SENTENCE: &str =
 
 /// `docbrain_sources`' `outputSchema` (MCP 2025-06-18): the object's name and version and the fields version 1 always
 /// carries (`docs/schemas/sources.v1.json` is the full schema). Open, never `additionalProperties: false`: version 1
-/// grows by adding fields, and a host checks `structuredContent` against this, so a closed schema would refuse a newer
+/// grows by adding fields and words, and a host checks `structuredContent` against this, so a closed schema would refuse a newer
 /// server's reply.
 fn sources_output_schema() -> Value {
     json!({
         "type": "object",
-        "description": "docbrain-sources version 1: docs/schemas/sources.v1.json",
+        "description": "docbrain-sources version 1: docs/schemas/sources.v1.json. Ignore a field you do not know, and read a word you do not know as not checked.",
         "required": ["format", "version", "question", "refused", "found", "live_state", "sources", "cutoff", "left_out",
                      "more", "stale_claims", "decisions", "access", "degraded", "not_checked", "stopped_at"],
         "properties": {

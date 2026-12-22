@@ -101,13 +101,22 @@ repository holds: such a path reads *Not found in any connected repository* with
 turns to *Holds* when a repository gains it.
 
 **A reader is told only what the repositories they can read say.** A repository's listing is
-readable when the reader can read every page DocBrain holds from it, by the rule Ask applies (spaces
-and access rules; a listing with no page yet is readable unless an enforcing access rule applies).
+readable when DocBrain holds at least one page from it and the reader can read every one of them, by
+the rule Ask applies (spaces and access rules). If DocBrain holds no page from a repository, for
+example because it's connected for its code alone, only a reader whose key has no space limit can read
+its listing, and only while access rules aren't enforced. For such a repository, a space filter on one
+question doesn't count as a limit.
 For a reader who cannot read every listing, a claim whose path (or, for a version or config-key
 claim, whose file) no readable listing holds, and whose recorded holder they cannot read, reads *Not
 found in any repository you can read* where it would otherwise say it holds, broke, was last
 verified, or that its value differs; its raw `state` reads `dormant` and its `state_changed_at` the
-time the claim was written. The capture's chip, the Captures tiles, the "code changed" lists and a
+time the claim was written. An answer leaves out the text of a capture when any claim the reader is
+told of reads *Code it rests on changed*, *Does not match the connected repository* or *Broken*,
+whatever its other claims read. When a claim is about a repository they cannot read, it leaves the capture out only
+if that claim once held there and then broke, and says only that the capture "rests on a claim that no
+longer holds". A capture whose only such claim never matched stays in their answer, marked *Not found
+in any repository you can read*.
+The capture's chip, the Captures tiles, the "code changed" lists and a
 capture's own list of broken claims follow the same readings: every capture response row with
 premise data is built from the reader's scope. Which listings a reader can read is worked out once
 per kind of reader and kept until the listings next refresh, at most one refresh interval. A save
@@ -231,9 +240,10 @@ warning `the repository this capture rests on is not connected: {repository}`; a
 read any repository of that name is told `premise not stored: no repository you can read is named
 {repository}` (`not saved: …` on an edit). A restricted writer whose edit keeps a pair on such a
 repository is told only `no repository you can read is named {repository}`, since the repository
-may well be connected. A path is refused unless a listing can hold it: no empty or `.` or `..`
-segment, no leading or trailing space. A path holding `#` cannot be cited, because a line is cut at
-its first `#`.
+may well be connected. A writer limited to some spaces gets the same warning when DocBrain holds no
+page from the repository; the premise is saved, unless access rules are enforced. A path is refused
+unless a listing can hold it: no empty or `.` or `..` segment, no leading or trailing space. A path
+holding `#` cannot be cited, because a line is cut at its first `#`.
 
 **What it does not check.** That the code still behaves as the capture says, that something is
 absent, or anything spread over many lines. It checks that two lines a writer cited are still

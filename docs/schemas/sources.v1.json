@@ -2,28 +2,33 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docbrain.ai/schemas/sources.v1.json",
   "title": "Sources (docbrain-sources, version 1)",
-  "description": "What DocBrain holds on a question, for an agent that checks sources itself: the retrieved sources, one entry per passage, and the facts code decides about each (a capture's code check, broken claims with their basis, each copy's edit date and whether it is behind its page, the decisions tied to the files named). No prose and no model judgement. A fact that was not read says why: none on record, the read failed, or the turn stopped at its limit. Additive within version 1; a breaking change is version 2.",
+  "description": "What DocBrain holds on a question, for an agent that checks sources itself: the retrieved sources, one entry per passage, and the facts code decides about each (a capture's code check and whether the code contradicts it, broken claims with their basis, each copy's edit date and whether it is behind its page, the decisions tied to the files named). No prose and no model judgement. A fact that was not checked says why: none on record, none settled by a check, the claims may be older than the page's text, the read failed, or the turn stopped at its limit. Version 1 grows: a later server may send fields and words this copy does not name. Ignore a field you do not know. The words a field can hold are listed in its examples; read a word you do not know as not checked, never as a finding and never as no problem found. A breaking change is version 2.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["format", "version", "question", "refused", "found", "live_state", "sources", "cutoff", "left_out", "more", "stale_claims", "decisions", "access", "degraded", "not_checked", "stopped_at"],
   "$defs": {
-    "why": { "enum": ["none_on_record", "read_failed", "stopped_at_turn_limit"] },
+    "why": { "type": "string", "examples": ["none_on_record", "read_failed", "stopped_at_turn_limit"] },
+    "claims": {
+      "type": "object",
+      "description": "How many claims of the document a check settled, of those on record. A page's claim is a file path it names, not the whole page. Checked means a connected repository held that path at the last check: what the page says about the file was not compared. For a caller limited to some spaces or sources, both count only claims about repositories they can read.",
+      "required": ["checked", "total"],
+      "properties": { "checked": { "type": "integer", "minimum": 0 }, "total": { "type": "integer", "minimum": 0 } }
+    },
     "uuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
     "attribution": {
       "type": "object",
+      "description": "Who a capture is from: a person, with name; or a summary, with from, link and capturer.",
       "required": ["writer"],
-      "oneOf": [
-        { "additionalProperties": false, "required": ["writer", "name"],
-          "properties": { "writer": { "const": "person" }, "name": { "type": ["string", "null"] } } },
-        { "additionalProperties": false, "required": ["writer", "from", "link", "capturer"],
-          "properties": { "writer": { "const": "summary" }, "from": { "type": ["string", "null"] },
-                          "link": { "type": ["string", "null"] }, "capturer": { "type": ["string", "null"] } } }
-      ]
+      "properties": {
+        "writer": { "type": "string", "examples": ["person", "summary"] },
+        "name": { "type": ["string", "null"] },
+        "from": { "type": ["string", "null"] },
+        "link": { "type": ["string", "null"] },
+        "capturer": { "type": ["string", "null"] }
+      }
     },
-    "code_check": { "enum": ["checked_against_code", "code_changed", "not_checked_against_code", "cannot_be_checked_now", "not_found", "not_found_where_you_can_read", "does_not_match", "broken", "line_gone"] },
+    "code_check": { "type": "string", "examples": ["checked_against_code", "code_changed", "not_checked_against_code", "cannot_be_checked_now", "not_found", "not_found_where_you_can_read", "does_not_match", "broken", "line_gone"] },
     "capture_label": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["fragment_id", "attribution", "check", "attribution_line", "check_label"],
       "properties": {
         "fragment_id": { "$ref": "#/$defs/uuid" },
@@ -36,13 +41,12 @@
     "source": {
       "type": "object",
       "description": "One passage of one source. id and rank repeat on every passage of a source.",
-      "additionalProperties": false,
       "required": ["rank", "id", "document_id", "kind", "title", "link", "space", "source_type", "heading", "position", "content", "edited", "copy", "check", "stale_claims"],
       "properties": {
         "rank": { "type": "integer", "minimum": 1 },
         "id": { "type": "string" },
         "document_id": { "type": "string" },
-        "kind": { "enum": ["document", "capture"] },
+        "kind": { "type": "string", "examples": ["document", "capture"] },
         "title": { "type": "string", "description": "The stored title; a neutral label when it cannot be read, never the indexed chunk's own title." },
         "link": { "type": "string" },
         "space": { "type": "string" },
@@ -50,26 +54,35 @@
         "heading": { "type": ["string", "null"] },
         "position": { "type": "integer", "minimum": 0 },
         "content": { "type": "string", "description": "The passage as DocBrain's own model is given it: capped at 8 KiB, then cleaned." },
-        "edited": { "type": "string", "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}|undated)$",
-                    "description": "The page's edit date when this copy holds that edit, else undated. Never the ingestion time." },
+        "edited": { "type": "string",
+                    "description": "The page's edit date (YYYY-MM-DD) when this copy holds that edit, else undated. Never the ingestion time." },
         "copy": {
-          "description": "Whether DocBrain's copy is behind its page: behind since a date, current, or not checked.",
-          "oneOf": [
-            { "type": "object", "additionalProperties": false, "required": ["behind_since"],
-              "properties": { "behind_since": { "type": "string", "format": "date-time" } } },
-            { "const": "current" },
-            { "type": "object", "additionalProperties": false, "required": ["not_checked"],
-              "properties": { "not_checked": { "$ref": "#/$defs/why" } } }
-          ]
+          "description": "Whether DocBrain's copy is behind its page: an object with behind_since, the word current, or an object with not_checked and why.",
+          "type": ["string", "object"],
+          "examples": ["current"],
+          "properties": { "behind_since": { "type": "string", "format": "date-time" }, "not_checked": { "$ref": "#/$defs/why" } }
         },
         "check": {
-          "description": "A capture's code check, or broken for a document with a broken claim; otherwise not checked, with why.",
-          "oneOf": [
-            { "type": "object", "additionalProperties": false, "required": ["state", "label"],
-              "properties": { "state": { "type": "string", "not": { "const": "not_checked" } }, "label": { "type": "string" } } },
-            { "type": "object", "additionalProperties": false, "required": ["state", "why"],
-              "properties": { "state": { "const": "not_checked" }, "why": { "$ref": "#/$defs/why" } } }
-          ]
+          "description": "What DocBrain's code checked. For a capture, its check against the code. For a document: broken, when a claim in it broke; no_break_found, when a check settled at least one claim and none broke, with claims; else not_checked, with why (none_on_record, or none_settled with claims, or claims_may_be_older when its claims haven't been read again since the page was last indexed, or a fact that was not read). no_break_found says what was checked, not that the document is right or applies to your question. label is the sentence to show.",
+          "type": "object",
+          "required": ["state", "label"],
+          "properties": {
+            "state": { "type": "string", "examples": ["checked_against_code", "code_changed", "not_checked_against_code", "cannot_be_checked_now", "not_found", "not_found_where_you_can_read", "does_not_match", "broken", "line_gone", "no_break_found", "not_checked"] },
+            "label": { "type": "string" },
+            "why": { "type": "string", "examples": ["none_on_record", "none_settled", "claims_may_be_older", "read_failed", "stopped_at_turn_limit"] },
+            "claims": { "$ref": "#/$defs/claims" }
+          }
+        },
+        "contradicted": {
+          "description": "Present only for a capture that the code contradicts, by at least one claim you may be told about: don't rely on its content before you check the code. state is code_changed, does_not_match or broken, the first that applies, and label is its words; a state you do not know is still a contradiction. check is one word for all the capture's claims, so it can read not_found beside this. When the field is absent, no contradiction was found that you may be told about; it doesn't mean the capture is right.",
+          "type": "object",
+          "required": ["state", "label", "expressions"],
+          "properties": {
+            "state": { "$ref": "#/$defs/code_check" },
+            "label": { "type": "string" },
+            "expressions": { "type": "array", "items": { "type": "string" },
+                             "description": "The claims that never matched the code, or that broke with no date, as the capture states them. A claim with a dated break is in stale_claims instead, so the list can be empty." }
+          }
         },
         "fragment_id": { "$ref": "#/$defs/uuid" },
         "capture": { "$ref": "#/$defs/capture_label" },
@@ -79,7 +92,6 @@
     },
     "stale_claim": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["expression", "asserted", "current", "basis", "note"],
       "properties": {
         "fragment_id": { "$ref": "#/$defs/uuid" },
@@ -93,7 +105,6 @@
     },
     "decision": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["id", "capture_type", "summary", "words", "author", "date", "link", "source_link", "control", "status", "checked_at", "group", "flagged", "warnings"],
       "properties": {
         "id": { "$ref": "#/$defs/uuid" },
@@ -107,7 +118,7 @@
         "control": { "type": "string" },
         "status": { "type": "string" },
         "checked_at": { "type": ["string", "null"], "format": "date-time" },
-        "group": { "enum": ["still_there", "not_checked", "changed"] },
+        "group": { "type": "string", "examples": ["still_there", "not_checked", "changed"] },
         "flagged": { "type": "boolean" },
         "warnings": { "type": "array", "items": { "type": "string" } }
       }
@@ -119,70 +130,66 @@
     "question": { "type": ["string", "null"], "description": "The question as screened; null for a paused asker, whose question is never echoed." },
     "refused": {
       "description": "Null, or the gate that refused the question before anything was searched, with its rule. A refused question was never searched: never read it as nothing on record.",
-      "oneOf": [
-        { "type": "null" },
-        { "type": "object", "additionalProperties": false, "required": ["gate"],
-          "properties": { "gate": { "enum": ["instruction", "ask_paused", "aggregation_limit"] }, "rule": { "type": "string" } } }
-      ]
+      "type": ["object", "null"],
+      "required": ["gate"],
+      "properties": { "gate": { "type": "string", "examples": ["instruction", "ask_paused", "aggregation_limit"] }, "rule": { "type": "string" } }
     },
-    "found": { "enum": ["some", "none", "not_searched"],
+    "found": { "type": "string", "examples": ["some", "none", "not_searched"],
                "description": "none: searched, and nothing readable above the floor. not_searched: refused, or stopped before the search ended; not a statement about what is on record." },
     "live_state": {
       "description": "Whether the question asks about live state (what is running now). When it does, every source is a dated record, never the current value, and note says so. decided is false when the classifier failed, when the question was refused, or when the turn's time limit stopped it before the question was classified.",
-      "type": "object", "additionalProperties": false, "required": ["decided", "about_live_state", "note"],
+      "type": "object", "required": ["decided", "about_live_state", "note"],
       "properties": { "decided": { "type": "boolean" }, "about_live_state": { "type": "boolean" }, "note": { "type": ["string", "null"] } }
     },
     "sources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
     "cutoff": {
-      "type": "object", "additionalProperties": false, "required": ["top_k", "below_floor", "beyond_top_k"],
+      "type": "object", "required": ["top_k", "below_floor", "beyond_top_k"],
       "properties": { "top_k": { "type": "integer", "minimum": 1, "description": "The most sources returned, after the server's cap." },
                       "below_floor": { "type": "integer", "minimum": 0, "description": "Readable hits under the display floor, left out. A hit the reader's access rules hide is never counted." },
                       "beyond_top_k": { "type": "integer", "minimum": 0, "description": "Readable sources above the floor that top_k left out. It counts sources, where below_floor counts hits." } }
     },
     "left_out": {
-      "type": "object", "additionalProperties": false, "required": ["deleted"],
+      "type": "object", "required": ["deleted"],
       "properties": { "deleted": { "type": "integer", "minimum": 0, "description": "Hits whose record is deleted or gone." } }
     },
     "more": { "type": "integer", "minimum": 0, "description": "Passages left out to keep the reply within its byte budget." },
     "stale_claims": { "type": "array", "items": { "$ref": "#/$defs/stale_claim" } },
     "decisions": {
       "description": "The team decisions tied to the files the caller named, read with the caller's own access; the request's spaces narrow the sources, not these. Or why they were not read: no file was named, the read failed, or the question was refused.",
-      "oneOf": [
-        { "type": "object", "additionalProperties": false, "required": ["not_checked"],
-          "properties": { "not_checked": { "enum": ["no_files_named", "read_failed", "refused"] } } },
-        { "type": "object", "additionalProperties": false,
-          "required": ["repository", "paths", "compare_version", "count", "items", "more", "limited_hidden", "limited_line"],
-          "properties": {
-            "repository": { "type": ["string", "null"] },
-            "paths": { "type": "array", "items": { "type": "string" } },
-            "compare_version": { "type": "integer", "minimum": 1 },
-            "count": { "type": "integer", "minimum": 0 },
-            "items": { "type": "array", "items": { "$ref": "#/$defs/decision" } },
-            "more": { "type": "integer", "minimum": 0 },
-            "limited_hidden": { "type": "boolean" },
-            "limited_line": { "type": ["string", "null"] }
-          } }
+      "type": "object",
+      "properties": {
+        "not_checked": { "type": "string", "examples": ["no_files_named", "read_failed", "refused"] },
+        "repository": { "type": ["string", "null"] },
+        "paths": { "type": "array", "items": { "type": "string" } },
+        "compare_version": { "type": "integer", "minimum": 1 },
+        "count": { "type": "integer", "minimum": 0 },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/decision" } },
+        "more": { "type": "integer", "minimum": 0 },
+        "limited_hidden": { "type": "boolean" },
+        "limited_line": { "type": ["string", "null"] }
+      },
+      "anyOf": [
+        { "required": ["not_checked"] },
+        { "required": ["repository", "paths", "compare_version", "count", "items", "more", "limited_hidden", "limited_line"] }
       ]
     },
     "access": {
       "description": "Null when no access rule hid or would have hidden anything. Otherwise what the reader's access rules did, as an answer reports it: fully_denied when they hid every hit. denied_count is always present: the count in disclosed mode, 0 in the other modes.",
-      "oneOf": [
-        { "type": "null" },
-        { "type": "object", "additionalProperties": false, "required": ["mode", "filter_applied", "fully_denied", "denied_count"],
-          "properties": { "mode": { "type": "string" }, "filter_applied": { "type": "boolean" }, "fully_denied": { "type": "boolean" },
-                          "denied_count": { "type": "integer", "minimum": 0 }, "referral": { "type": "string" }, "policy_id": { "type": "string" } } }
-      ]
+      "type": ["object", "null"],
+      "required": ["mode", "filter_applied", "fully_denied", "denied_count"],
+      "properties": { "mode": { "type": "string" }, "filter_applied": { "type": "boolean" }, "fully_denied": { "type": "boolean" },
+                      "denied_count": { "type": "integer", "minimum": 0 }, "referral": { "type": "string" }, "policy_id": { "type": "string" } }
     },
     "degraded": {
       "description": "Each step that fell back or a fact reader that failed, once, with what the reader loses by it.",
       "type": "array",
-      "items": { "type": "object", "additionalProperties": false, "required": ["stage", "detail", "severity"],
-                 "properties": { "stage": { "type": "string" }, "detail": { "type": "string" }, "severity": { "enum": ["info", "degraded"] } } }
+      "items": { "type": "object", "required": ["stage", "detail", "severity"],
+                 "properties": { "stage": { "type": "string" }, "detail": { "type": "string" }, "severity": { "type": "string", "examples": ["info", "degraded"] } } }
     },
     "not_checked": {
       "description": "What this reply never checks, said every time, such as conflicts between sources and the live systems.",
       "type": "array",
-      "items": { "type": "object", "additionalProperties": false, "required": ["what", "why"],
+      "items": { "type": "object", "required": ["what", "why"],
                  "properties": { "what": { "type": "string" }, "why": { "type": "string" } } }
     },
     "stopped_at": { "type": ["string", "null"], "description": "The stage the turn's time limit stopped at; what it had is returned, and every fact it did not read says stopped_at_turn_limit." }
