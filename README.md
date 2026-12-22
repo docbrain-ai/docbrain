@@ -50,7 +50,7 @@ DocBrain connects those decisions to the files they affect, checks whether the f
 
 1. Read-only connectors pull decisions from Slack, GitHub, GitLab, Confluence, Jira, PagerDuty, and custom plugins. In an editor session, you can also say "capture this" and approve the draft before anything is saved.
 2. Between sessions, DocBrain checks each decision's premises against its source (for example, `cert-manager is pinned to chart version 1.21.1`) and records when a value changes.
-3. Before an edit, your agent asks DocBrain for the decisions and broken-premise warnings on the files it's about to change. In Claude Code, a hook also shows them when the agent first writes to a file. In CI, `docbrain status` checks the records in your repository's `.knowledge/` folder offline. It warns by default, and fails the build when you configure it to.
+3. Before an edit, your agent asks DocBrain for the decisions and broken-premise warnings on the files it's about to change. In Claude Code, you can add [a hook](docs/cli.md#docbrain-context---hook-claude-code) that also shows them when the agent first writes to a file. In CI, `docbrain status` checks the records in your repository's `.knowledge/` folder offline. It warns by default, and fails the build when you configure it to.
 
 | State | Meaning |
 |---|---|
