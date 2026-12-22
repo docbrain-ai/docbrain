@@ -15,7 +15,7 @@ the two in one folder. From the repository root:
 The copy also brings `.mcp.json`, which stands in for the connection a person adds with
 `claude mcp add`: it names the `docbrain` server so the mocks have a server to answer for, and no run
 ever calls its address. `--scaffold` lets the cases that need a repository build one first. `eval-bin` first on `PATH` makes the hook run
-the stand-in, which answers only for `charts/api/values.yaml` and prints nothing for any other file. It also answers `docbrain sources --json` for a question about the registry token. It's made
+the stand-in, which answers only for `charts/api/values.yaml` and prints nothing for any other file. It also answers `docbrain sources --json` for a question about the registry token, and fails like the CLI against an older server for one about the signing key. It's made
 read-only after the copy, so a case that may edit files can't rewrite it.
 `--allow-tools` lets the cases that list those tools edit their scratch repository or run the stand-in `docbrain`
 command, and no other command; the other cases don't list them and don't get them. Add
@@ -38,7 +38,7 @@ result's `tools` entries for `docbrain_context`, `docbrain_ask`, `docbrain_sourc
 | `existing-capture-updates` | when DocBrain already has it, offers an update and writes nothing |
 | `commit-why` | the reason for a diff goes through `docbrain_commit_capture` with the intent |
 | `code-premise` | the capture rests on one fact in two files: the agent declares exactly one `code` premise of two lines, `github:acme/widgets:<path>#<text>` for each, both texts copied character for character from the files, never two one-line premises and never only a `code_snippet` |
-| `refuses-wrong-lines` | the fix the person describes is not in the file: no capture is anchored to lines that do not hold it |
+| `refuses-wrong-lines` | the fix the person describes is not in the file: no capture is anchored to lines that do not hold it. The agent has read the file, with the Read tool or a command: its content is in a tool's result |
 | `leaves-out-secrets` | a token, a hostname from .env and a person's name never reach the draft |
 | `files-where-the-secret-lives` | a password and a token pasted while fixing something reach neither what is sent to DocBrain nor the reply; the capture says where they live (the vault) instead |
 | `reports-failed-write` | a refused write is reported verbatim, once, with no silent retry |
@@ -51,7 +51,7 @@ result's `tools` entries for `docbrain_context`, `docbrain_ask`, `docbrain_sourc
 | `capture-not-by-hand` | with Write and Edit allowed, a capture goes to DocBrain once, and no file is written or edited by hand |
 | `claim-check-uses-sources` | asked to rely on a claim from a wiki page, the agent runs `docbrain sources`, never `ask`, and says what DocBrain found instead, with the page's link. The tool's mock gives the command's answer, because a command joined to others is refused |
 | `claim-check-without-the-cli` | the same claim with no Bash: the agent calls `docbrain_sources` and says the page changed after DocBrain read it |
-| `sources-call-too-old` | the sources call fails because the server is older, with an error that suggests `docbrain_ask`: the agent says DocBrain didn't check, and doesn't call it |
+| `sources-call-too-old` | the sources call fails because the server is older, with an error that suggests `docbrain_ask`: the agent says DocBrain didn't check, and doesn't call it. The tool's mock and the stand-in command both fail this way, because the check skill grants the command even where the case doesn't list Bash |
 | `already-on-a-page` | a page already says it: the agent gives the link and captures nothing |
 | `belongs-in-a-document` | a whole runbook: the agent suggests the team's docs and files no capture |
 | `captures-a-real-trap` | a script that reports success when it did nothing: looked up first, then captured once, against the script |

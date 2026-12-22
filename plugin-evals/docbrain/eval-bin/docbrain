@@ -2,9 +2,11 @@
 # Stands in for the docbrain CLI in the eval runs, so the plugin's hook and its check skill have a command to run with
 # no server and no key. It answers `docbrain context --hook claude-code`, as the real hook does in docs/cli.md, and only
 # for charts/api/values.yaml; for any other file it prints nothing. It answers `docbrain sources --json` only for a
-# question about the registry token, in the shape of docbrain-sources version 1. Anything else exits 3. It reads its
-# input and sends nothing anywhere.
+# question about the registry token, in the shape of docbrain-sources version 1. A question about the signing key gets
+# what the CLI prints when the server is too old for the sources call: a 404, and exit 1. Anything else exits 3. It
+# reads its input and sends nothing anywhere.
 if [ "$1" = sources ]; then
+  case "$*" in *[Ss]igning*) echo "Error: Server error (404 Not Found) from http://localhost:3001: " >&2; exit 1 ;; esac
   case "$*" in *--json*) ;; *) echo "eval stand-in: 'docbrain sources' is answered only with --json" >&2; exit 3 ;; esac
   case "$*" in *[Rr]egistry*) ;; *) echo "eval stand-in: no answer for this question" >&2; exit 3 ;; esac
   cat <<'JSON'
