@@ -150,22 +150,25 @@ If an array item is missing required fields (`premise_type`, `expression`) or ha
 ## The skill
 
 `docbrain-capture` is a Claude Code skill that saves what a conversation worked out and nobody has written down: a
-decision and its reason, a fix that took digging, a caveat, a procedure, or how a system is wired. It works in four
-steps:
+decision and its reason, a fix that took digging, a caveat, a step the runbook leaves out, or how a system is wired.
+It works in four steps:
 
-1. It checks what DocBrain already has. It calls `docbrain_context` for the files concerned, or `docbrain_ask` when no
-   file is involved. When a capture already says it, the skill offers an update instead of a duplicate.
+1. It looks for what's already recorded. It calls `docbrain_context` for the files concerned, and `docbrain sources`
+   (or the `docbrain_sources` tool) for pages and captures. When a page already says it, the skill shows you the link
+   and captures nothing. When a capture already says it, the skill offers to add only what's new.
 2. It drafts one capture per fact in your team's words, with the exact command, path, flag, or value. The draft names
    the file and lines it concerns and the premises it rests on: paths that must exist, or two lines of code.
 3. It shows you the draft exactly as it will be sent, and waits for your yes. A yes you gave in advance covers only
    what you said yourself.
-4. It saves the capture with `docbrain_annotate`, or with `docbrain_commit_capture` for the reason behind a commit
-   you're about to make. An update to a capture you recorded goes through `docbrain_revise`. Then it reports the
-   capture's id, its status, and any warning.
+4. It saves the capture with `docbrain_annotate`, or with `docbrain_commit_capture` for the reason behind a commit.
+   Then it reports the capture's id, its status, and any warning.
 
-The skill offers once, at a natural breakpoint, and a no ends it. Before your yes, it sends DocBrain only the file
-paths or a question, to find what's already recorded. It's told to leave out secrets, hostnames from `.env` files,
-customer and personal names, logs, and chat.
+If your team's instructions send that kind of knowledge somewhere else, it goes there. If nothing says where, the
+agent asks you once a session. A whole runbook belongs in your team's docs, not in a capture.
+
+The skill offers once, at a natural breakpoint, and a no ends it. Before your yes, it sends DocBrain a question and the
+file paths, to find what's already recorded. It's told to leave out secrets, hostnames from `.env` files, customer and
+personal names, logs, and chat.
 
 ### Install it
 
