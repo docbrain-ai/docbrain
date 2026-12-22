@@ -50,7 +50,7 @@ DocBrain connects those decisions to the files they affect, checks whether the f
 
 1. Read-only connectors pull decisions from Slack, GitHub, GitLab, Confluence, Jira, PagerDuty, and custom plugins. In an editor session, you can also say "capture this" and approve the draft before anything is saved.
 2. Between sessions, DocBrain checks each decision's premises against its source (for example, `cert-manager is pinned to chart version 1.21.1`) and records when a value changes.
-3. Before an edit and on every pull request, DocBrain shows the decisions and broken-premise warnings for the touched files. It warns by default and blocks when you configure it to. Active records sync to `.knowledge/` as plain Markdown so checks also run offline.
+3. Before an edit, your agent asks DocBrain for the decisions and broken-premise warnings on the files it's about to change. In Claude Code, a hook also shows them when the agent first writes to a file. In CI, `docbrain status` checks the records in your repository's `.knowledge/` folder offline. It warns by default, and fails the build when you configure it to.
 
 | State | Meaning |
 |---|---|
@@ -104,7 +104,7 @@ For Cursor, VS Code, or stdio setup, see [coding agents](docs/agents.md) and [`e
 
 DocBrain runs a Rust server, PostgreSQL, OpenSearch, and Redis behind a single origin. On Kubernetes, the default Helm chart requests 950m CPU and 1.5 GiB of memory in all, and OpenSearch takes the largest share: 500m CPU and 1 GiB. The learning trainer is off by default, and its memory is capped at 8 GiB.
 
-Everything runs in your network and reads your connected sources without writing to them. Confluence restrictions, Slack channel membership, and repository visibility apply to queries, and API keys are hashed with Argon2. Client and verification code in [`crates/`](crates/) and [`tools/`](tools/) is MIT licensed; see [architecture](docs/architecture.md), [access control](docs/access-control.md), and [THREAT_MODEL.md](THREAT_MODEL.md).
+Everything runs in your network and reads your connected sources without writing to them. Answers follow Confluence restrictions, Slack channel membership, and repository visibility once an admin turns on source permissions, which are off by default. API keys are hashed with Argon2. Client and verification code in [`crates/`](crates/) and [`tools/`](tools/) is MIT licensed; see [architecture](docs/architecture.md), [access control](docs/access-control.md), and [THREAT_MODEL.md](THREAT_MODEL.md).
 
 ## Navigate
 

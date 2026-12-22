@@ -8,7 +8,7 @@ hide:
 
 **Decision guardrails for coding agents.**
 
-Your coding agent doesn't know why your code is the way it is, or that the doc it just trusted went stale. DocBrain connects the decisions behind your code where they happen (Slack, pull requests, Confluence, Jira, PagerDuty, agent sessions, and open plugins), re-checks their premises between sessions, and shows them before an edit and on every pull request.
+Your coding agent doesn't know why your code is the way it is, or that the doc it just trusted went stale. DocBrain connects the decisions behind your code where they happen (Slack, pull requests, Confluence, Jira, PagerDuty, agent sessions, and custom connectors), re-checks their premises between sessions, and shows them when your agent works on a file.
 
 ---
 
@@ -64,7 +64,7 @@ Preserve Confluence, Slack, and repository permissions with four-role RBAC and O
 
 1. Decisions enter read-only from Slack, GitHub, GitLab, Confluence, Jira, PagerDuty, and [custom connectors](connectors.md), or when you say "capture this" in an agent session and approve the draft.
 2. Between sessions, DocBrain re-checks each decision's premises against its upstream source and marks broken premises with the date and new value.
-3. Before an edit and on every pull request, DocBrain shows active decisions and dated warnings, warning by default or blocking when configured, and syncs open `.knowledge/` Markdown records for offline evaluation.
+3. When your agent works on a file, DocBrain shows the active decisions about it, with dated warnings. In CI, `docbrain status` checks the records in your repository's `.knowledge/` folder offline. It warns by default, and fails the build when you configure it to.
 
 ## Navigate by task
 
