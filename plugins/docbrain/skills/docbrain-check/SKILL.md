@@ -61,10 +61,11 @@ DocBrain gives no link. Leave out decisions that hold and don't touch what you'r
 
 ## Warn or stop is the person's choice
 
-DocBrain warns by default. Whether a decision stops your work, because your change goes against it or because it's
-broken or overtaken, is the person's setting, never yours: follow their instructions in `CLAUDE.md`, `AGENTS.md`, or
-this session. When they set nothing, warn: say it before you go on, with the decision's reason and link, and never
-present the outdated thing as current. When they told you to stop, stop before the edit and ask.
+DocBrain warns first by default. Whether a decision stops your work, because your change goes against it or because
+it's broken or overtaken, is the person's setting, never yours: follow their instructions in `CLAUDE.md`, `AGENTS.md`,
+or this session. When they set nothing: if your change goes against a decision, tell them before you edit, with its
+reason and link, and wait for their answer. If a decision is only broken or overtaken, say so and go on. Never present
+the outdated thing as current. When they told you to stop, stop before the edit and ask.
 
 A failing check in the pull request is the team's stop, set in their CI. Report it, and never weaken, delete, or
 rewrite a record's check to make it pass.
