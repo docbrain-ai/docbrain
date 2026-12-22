@@ -47,11 +47,13 @@ right, or that it answers the question. For a caller limited to some spaces or s
 counts and the first two cases cover only claims about repositories they can read, and `label`
 says so. A consumer never reads a missing fact as a good one.
 
-A capture's `check` is one word for all its claims. When a claim the caller may be told about is
-contradicted by the code, the entry also has `contradicted`, with the check that says so and the
-claims it names, whatever `check` reads. A `state` you don't know there is still a
-contradiction. The field is never null. Without it, no contradiction
-was found that the caller may be told about.
+A capture's `check` is one word for all its claims. When the code contradicts a claim
+that can be named to the caller, the entry also has `contradicted`, with the check that says so
+and the claims it names, whatever `check` reads. A `state` you don't know there is still a
+contradiction. The field is never null. If it's absent, no claim that can be named to the caller
+contradicts the capture, or its claims weren't read. That doesn't clear the capture, so read
+`check` and `stale_claims` too. `check` says when the claims weren't read. A claim that broke in
+a repository the caller can't read is only in `stale_claims`, without its name.
 
 `found` says whether the search ran: `none` means it ran and found nothing readable above the
 floor, and `not_searched` means the question was refused or the turn stopped first.

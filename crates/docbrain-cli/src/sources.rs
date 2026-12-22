@@ -84,8 +84,8 @@ pub(crate) async fn run(
     Ok(())
 }
 
-/// The text form: one block per source (title, link, edit date, check, what contradicts it, first passage line), the decisions tied to the
-/// files, then one line each for a removed part of the question and for what was left out, hidden, degraded or not
+/// The text form: one block per source (title, link, edit date, check, what contradicts it, its broken claims, first passage
+/// line), the decisions tied to the files, then one line each for a removed part of the question and for what was left out, hidden, degraded or not
 /// checked. Never an empty output: nothing found says why.
 fn render(reply: &Value) -> String {
     let mut sections = Vec::new();
@@ -93,7 +93,7 @@ fn render(reply: &Value) -> String {
     if sources.is_empty() {
         sections.push(nothing_found(reply));
     } else {
-        sections.push(blocks(sources));
+        sections.push(blocks(sources, &reply["stale_claims"]));
     }
     if let Some(d) = decisions_block(&reply["decisions"]) {
         sections.push(d);
@@ -208,7 +208,8 @@ fn referral(access: &Value) -> Option<&str> {
 }
 
 /// One block per source: its passages share a rank, so the first passage of each rank speaks for the source.
-fn blocks(sources: &[Value]) -> String {
+/// `claims` is the reply's `stale_claims`, which each source points into.
+fn blocks(sources: &[Value], claims: &Value) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut last_rank = None;
     for s in sources {
@@ -229,6 +230,10 @@ fn blocks(sources: &[Value]) -> String {
             check(&s["check"]),
         );
         if let Some(line) = contradicted(&s["contradicted"]) {
+            block.push_str("\n   ");
+            block.push_str(&line);
+        }
+        for line in stale(&s["stale_claims"], claims) {
             block.push_str("\n   ");
             block.push_str(&line);
         }
@@ -291,6 +296,22 @@ fn contradicted(c: &Value) -> Option<String> {
         .collect();
     let named = if claims.is_empty() { String::new() } else { format!(" ({})", claims.join(", ")) };
     Some(format!("Contradicted by the code: {said}{named}"))
+}
+
+/// The claims of a source that no longer hold, one line each in the server's words. A claim about a repository the caller
+/// can't read is told here alone, unnamed: neither the check nor `contradicted` says it.
+fn stale(indexes: &Value, claims: &Value) -> Vec<String> {
+    indexes
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|i| {
+            let claim = i.as_u64().and_then(|i| usize::try_from(i).ok()).and_then(|i| claims.get(i));
+            // An index with no claim behind it, which version 1 never sends, is still a broken claim: never dropped.
+            let note = claim.and_then(|c| c["note"].as_str()).unwrap_or("⚠ Out of date: a claim that no longer holds (the server sent no words for it)");
+            note.split_whitespace().collect::<Vec<_>>().join(" ")
+        })
+        .collect()
 }
 
 /// The first line of a passage with text on it, trimmed, cut on a character past [`FIRST_LINE_CHARS`].
