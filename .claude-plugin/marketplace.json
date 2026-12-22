@@ -1,12 +1,12 @@
 {
   "name": "docbrain",
-  "description": "Decision guardrails for coding agents: the DocBrain plugin for Claude Code.",
+  "description": "Plugins that make coding agents use DocBrain the way the product intends.",
   "owner": { "name": "DocBrain" },
   "plugins": [
     {
       "name": "docbrain",
       "source": "./plugins/docbrain",
-      "description": "Your agent gets the decisions your team made outside the repository about the file it's changing, with whether their premises still hold, and saves what a conversation settled after one yes.",
+      "description": "Capture what a conversation worked out into DocBrain — checked first, anchored to the file and the facts it rests on, written after one yes.",
       "category": "knowledge"
     }
   ]

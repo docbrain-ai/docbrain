@@ -69,11 +69,6 @@ When a source can't be read, DocBrain marks the premise `uncheckable` instead of
   <em>Running the same query before and after an upstream change: <a href="https://youtube.com/shorts/sq0zkHxWIaA">watch the answer update</a></em>
 </p>
 
-## Where your team sees it
-
-- In your coding agent. With the [Claude Code plugin](plugins/docbrain/README.md), the agent asks DocBrain about a file before its first edit, and on every write a hook hands it the team's decisions for that file. When a conversation settles something new, the agent drafts a capture and saves it after your yes.
-- In the web app. Your team reviews what was captured and sees which decisions rest on facts that changed.
-
 ## Quickstart
 
 ### 1. Start the server
@@ -90,16 +85,14 @@ git clone https://github.com/docbrain-ai/docbrain.git && cd docbrain
 ```bash
 claude plugin marketplace add docbrain-ai/docbrain --scope project && claude plugin install docbrain@docbrain --scope project
 claude mcp add --transport http --scope project docbrain http://localhost:3001/api/v1/mcp
-npm install -g docbrain
 ```
 
-The plugin's hook runs the `docbrain` CLI, which the last line installs on macOS or Linux. Sign the CLI in with the email and password you set up in step 1:
+Run `/mcp` in Claude Code, pick `docbrain`, and click **Allow** in your browser. Add these lines to `CLAUDE.md` or `AGENTS.md` so the agent checks DocBrain before editing:
 
-```bash
-docbrain login --server http://localhost:3001
+```markdown
+Before editing files you have not worked in before, call docbrain_context
+with their repo-relative paths and read what comes back first.
 ```
-
-Run `/mcp` in Claude Code, pick `docbrain`, and click **Allow** in your browser. From then on, the agent checks DocBrain before it edits a file and gets the team's decisions on every write.
 
 For Cursor, VS Code, or stdio setup, see [coding agents](docs/agents.md) and [`examples/mcp-configs/`](examples/mcp-configs/).
 

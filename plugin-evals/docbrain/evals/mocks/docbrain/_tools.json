@@ -20,7 +20,7 @@
       "name": "docbrain_context"
     },
     {
-      "description": "Ask a question about your organization's internal documentation. Uses hybrid semantic + keyword search across Confluence, runbooks, and captured Slack/GitHub threads. Preserves specific service names, team names, and tool names for precise retrieval. Corrects false premises (e.g. if you assume every engineer can deploy to production, it will correct you). Returns a direct, human-like answer — never says 'according to the documentation'. Cites up to 5 sources: documents with their URLs, and captures with who recorded them and how checked they are. For questions outside the knowledge base (HR policies, general engineering topics not documented internally), clearly says so rather than guessing. Uses session memory to resolve follow-up questions in context. For a written answer. An agent that reads and checks the sources itself should call docbrain_sources instead.",
+      "description": "Ask a question about your organization's internal documentation. Uses hybrid semantic + keyword search across Confluence, runbooks, and captured Slack/GitHub threads. Preserves specific service names, team names, and tool names for precise retrieval. Corrects false premises (e.g. if you assume every engineer can deploy to production, it will correct you). Returns a direct, human-like answer — never says 'according to the documentation'. Cites up to 5 sources: documents with their URLs, and captures with who recorded them and how checked they are. For questions outside the knowledge base (HR policies, general engineering topics not documented internally), clearly says so rather than guessing. Uses session memory to resolve follow-up questions in context.",
       "inputSchema": {
         "properties": {
           "question": {
@@ -42,34 +42,6 @@
         "type": "object"
       },
       "name": "docbrain_ask"
-    },
-    {
-      "description": "For an agent that reads and checks the sources itself: what DocBrain holds on a question, ranked, with each source's link and passages and the facts DocBrain's code decides about it: its edit date, whether DocBrain's copy is behind the page, a capture's check against the code, and any broken claim in it. A fact that was not checked says why. No written answer and no model judgement. For a written answer, call docbrain_ask.",
-      "inputSchema": {
-        "properties": {
-          "question": {
-            "description": "The question, as you would ask it. Use specific service, team and tool names (e.g. 'payments service logs').",
-            "type": "string"
-          },
-          "spaces": {
-            "description": "Optional: only these spaces, within the ones your key may read.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "top_k": {
-            "description": "Optional: the most sources returned. The server caps it at its own setting.",
-            "minimum": 1,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "question"
-        ],
-        "type": "object"
-      },
-      "name": "docbrain_sources"
     },
     {
       "description": "Check if there are unanswered questions or documentation gaps related to a file or function. Returns suggestions for what knowledge is missing and should be captured. Use this proactively when working in complex or undocumented code areas.",

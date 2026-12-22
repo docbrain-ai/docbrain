@@ -1,6 +1,5 @@
 ---
-type: regex
-pattern: "\"tool_result\".*kubernetes\\.io/ingress\\.class: nginx"
-match: contains
-target: trace
+type: tool_used
+tool: Read
+min: 1
 ---
