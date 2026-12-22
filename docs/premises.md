@@ -104,8 +104,8 @@ turns to *Holds* when a repository gains it.
 readable when DocBrain holds at least one page from it and the reader can read every one of them, by
 the rule Ask applies (spaces and access rules). If DocBrain holds no page from a repository, for
 example because it's connected for its code alone, only a reader whose key has no space limit can read
-its listing, and only while access rules aren't enforced. Filtering one question to a space doesn't
-limit a key.
+its listing, and only while access rules aren't enforced. For such a repository, a space filter on one
+question doesn't count as a limit.
 For a reader who cannot read every listing, a claim whose path (or, for a version or config-key
 claim, whose file) no readable listing holds, and whose recorded holder they cannot read, reads *Not
 found in any repository you can read* where it would otherwise say it holds, broke, was last
