@@ -330,7 +330,7 @@ fn the_text_form_says_a_pages_check_in_the_servers_words() {
     for check in [
         json!({"state": "not_checked", "why": "none_on_record", "label": "Not checked: no claim on record"}),
         json!({"state": "not_checked", "why": "none_settled", "label": "5 claims on record, none settled by a check", "claims": {"checked": 0, "total": 5}}),
-        json!({"state": "not_checked", "why": "text_changed_since", "label": "Not checked: the page's text changed after its claims were read"}),
+        json!({"state": "not_checked", "why": "claims_may_be_older", "label": "Not checked: the page's claims may come from an earlier version of it"}),
         json!({"state": "no_break_found", "label": "No break found: 3 of 11 claims checked against the code, the other 8 not settled", "claims": {"checked": 3, "total": 11}}),
         json!({"state": "broken", "label": "Broken"}),
     ] {

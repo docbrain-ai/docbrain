@@ -63,13 +63,13 @@
           "properties": { "behind_since": { "type": "string", "format": "date-time" }, "not_checked": { "$ref": "#/$defs/why" } }
         },
         "check": {
-          "description": "What DocBrain's code checked. For a capture, its check against the code. For a document: broken, when a claim in it broke; no_break_found, when a check settled at least one claim and none broke, with claims; else not_checked, with why (none_on_record, or none_settled with claims, or text_changed_since when the page was indexed again after its claims were read, or a fact that was not read). no_break_found says what was checked, not that the document is right or applies to your question. label is the sentence to show.",
+          "description": "What DocBrain's code checked. For a capture, its check against the code. For a document: broken, when a claim in it broke; no_break_found, when a check settled at least one claim and none broke, with claims; else not_checked, with why (none_on_record, or none_settled with claims, or claims_may_be_older when its claims haven't been read again since the page was last indexed, or a fact that was not read). no_break_found says what was checked, not that the document is right or applies to your question. label is the sentence to show.",
           "type": "object",
           "required": ["state", "label"],
           "properties": {
             "state": { "type": "string", "examples": ["checked_against_code", "code_changed", "not_checked_against_code", "cannot_be_checked_now", "not_found", "not_found_where_you_can_read", "does_not_match", "broken", "line_gone", "no_break_found", "not_checked"] },
             "label": { "type": "string" },
-            "why": { "type": "string", "examples": ["none_on_record", "none_settled", "text_changed_since", "read_failed", "stopped_at_turn_limit"] },
+            "why": { "type": "string", "examples": ["none_on_record", "none_settled", "claims_may_be_older", "read_failed", "stopped_at_turn_limit"] },
             "claims": { "$ref": "#/$defs/claims" }
           }
         },

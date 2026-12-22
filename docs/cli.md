@@ -320,7 +320,7 @@ connected repository holds that path. The check reads one of five ways:
 |-|-|
 | `Not checked: no claim on record` | DocBrain has recorded no file path from the page. |
 | `5 claims on record, none settled by a check` | No check has run yet, the check found no such path, or the path can't be checked. |
-| `Not checked: the page's text changed after its claims were read` | DocBrain indexed the page again and hasn't read its claims from the new text yet. |
+| `Not checked: the page's claims may come from an earlier version of it` | DocBrain hasn't read the page's claims again since it last indexed the page. |
 | `No break found: 3 of 11 claims checked against the code, the other 8 not settled` | A connected repository held three of the paths at the last check. It doesn't mean the page is right. |
 | `Broken` | A path the page names was in the code and isn't now. |
 

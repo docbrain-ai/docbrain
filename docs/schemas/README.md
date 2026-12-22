@@ -29,7 +29,7 @@ judgment. Produced by `POST /api/v1/sources`, `docbrain sources --json` (the ser
 byte for byte), and the MCP tool `docbrain_sources` (as `structuredContent`). Any tool may
 produce or consume it.
 
-A fact that wasn't checked says why: `none_on_record`, `none_settled`, `text_changed_since`,
+A fact that wasn't checked says why: `none_on_record`, `none_settled`, `claims_may_be_older`,
 `read_failed`, or `stopped_at_turn_limit`. A document's check separates five cases, and `label`
 says each in words:
 
@@ -37,7 +37,7 @@ says each in words:
 |-|-|-|
 | no claim on record | `not_checked` | `why`: `none_on_record` |
 | claims on record, none settled by a check | `not_checked` | `why`: `none_settled`, and `claims` |
-| claims on record, read before the page was last indexed | `not_checked` | `why`: `text_changed_since` |
+| claims on record, read before the page was last indexed | `not_checked` | `why`: `claims_may_be_older` |
 | at least one claim checked, none broken | `no_break_found` | `claims`: how many were checked, of how many |
 | a broken claim | `broken` | `stale_claims`: which ones |
 
