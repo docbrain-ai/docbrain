@@ -42,9 +42,10 @@ says each in words:
 | a broken claim | `broken` | `stale_claims`: which ones |
 
 A page's claim is a file path it names. `no_break_found` says a connected repository held at
-least one of those paths at the last check, and that none broke. It doesn't say the page is right, or that it answers the question. For a
-caller limited to some spaces or sources, the counts and the first three cases
-cover only claims about repositories they can read, and `label` says so. A consumer never reads
+least one of those paths at the last check, and that none broke. It doesn't say the page is
+right, or that it answers the question. For a caller limited to some spaces or sources, the
+counts and the first two cases cover only claims about repositories they can read, and `label`
+says so. A consumer never reads
 a missing fact as a good one. `found` says
 whether the search ran: `none` means it ran and found nothing readable above the floor, and
 `not_searched` means the question was refused or the turn stopped first.
