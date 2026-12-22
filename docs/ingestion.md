@@ -435,7 +435,7 @@ The answer should reflect the latest content.
 
 ## Real-Time Capture: `@docbrain capture` and `/docbrain capture`
 
-DocBrain supports on-demand capture from GitHub PRs/issues, GitLab MRs, and Slack threads. Capture **only ingests** the thread into the knowledge base — it does not generate a Q&A reply. After capture, the content is immediately searchable via `/docbrain ask` (Slack) or the API.
+DocBrain supports on-demand capture from GitHub PRs/issues, GitLab MRs, and Slack threads. Capture **only ingests** the thread into the knowledge base — it does not generate a Q&A reply. After capture, you can search the content with `/docbrain ask` (Slack) or the API. A captured Slack thread stays searchable in full only until DocBrain has summarized it ([What gets indexed from a Slack thread](#what-gets-indexed-from-a-slack-thread)).
 
 ### What Capture Does
 
@@ -596,6 +596,8 @@ Within ~15 seconds, DocBrain posts back in the thread:
 It's now searchable and will be used by Autopilot's next gap analysis.
 ```
 
+The thread's full text stays searchable only until DocBrain has summarized it. See [What gets indexed from a Slack thread](#what-gets-indexed-from-a-slack-thread).
+
 ### Access Control
 
 By default, any user in any channel can trigger capture (via shortcut, @mention, or slash command). Restrict access with:
@@ -609,12 +611,13 @@ SLACK_CAPTURE_ALLOWED_USERS=alice,U01234567                 # usernames or user 
 - User check matches against both `user_name` and `user_id`
 - If rejected, DocBrain responds with an ephemeral message: `⚠️ You don't have permission to use /docbrain capture in this channel.`
 
-### What Gets Indexed
+### What gets indexed from a Slack thread
 
 - All thread messages with resolved display names and timestamps
 - Cross-document references (URLs to PRs, tickets, Confluence pages, etc.) are extracted from messages and stored in the reference graph
 - Threads under 200 characters are skipped as too short
-- The thread is immediately searchable after capture
+- The thread is searchable as soon as the reply appears. DocBrain then sends the last 8,000 characters (`DISTILLATION_MAX_CONTENT_CHARS`) to the model, which writes up to five summaries (`DISTILLATION_MAX_FRAGMENTS`). When it stores at least one, the thread's own text leaves search and only the summaries stay, so anything said earlier in a longer thread can no longer be found
+- To keep whole threads searchable, set `DISTILLATION_ENABLED=false` before you capture them. DocBrain then writes no summaries, for pull requests and issues either
 
 ---
 

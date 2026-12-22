@@ -217,6 +217,46 @@ event: answer
 data: {"answer": "...", "sources": [...], "session_id": "...", "episode_id": "...", "intent": "procedural"}
 ```
 
+### Get Sources Without an Answer
+
+Returns what DocBrain holds on a question, with no written answer, for an agent that reads and checks the sources itself. `docbrain sources` and the MCP tool `docbrain_sources` call this route. **Requires viewer role.**
+
+```
+POST /api/v1/sources
+Authorization: Bearer <api-key>
+```
+
+**Request body:**
+```json
+{
+  "question": "Why does --json print the reply byte for byte?",
+  "top_k": 5,
+  "files": {
+    "repositories": ["github:docbrain-ai/docbrain"],
+    "paths": ["crates/docbrain-cli/src/sources.rs"]
+  }
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `question` | string | yes | The question, up to the same length as on `/api/v1/ask` |
+| `spaces` | string[] | no | Search only these spaces, within the ones your key may read. It doesn't narrow the decisions tied to `files` |
+| `top_k` | integer | no | The most sources returned. The default is 5, and the server lowers a value above its `RAG_TOP_K` setting to that setting |
+| `files` | object | no | The files you're about to change. The reply then includes the team decisions tied to them |
+| `files.repositories` | string[] | with `files` | One to three names of the checkout's remotes, such as `github:owner/name` |
+| `files.paths` | string[] | with `files` | 1 to 100 paths from the top of the repository, with no `:<line>` at the end |
+
+**Response:** `200 OK` with a `docbrain-sources` object, version 1. Each source carries its link, its passage, its edit date, and what DocBrain's code checked about it. The [schema](schemas/sources.v1.json) describes every field, and the [open formats page](schemas/README.md) says how to read a check that wasn't made.
+
+`found` says whether anything was searched: `some`, `none`, or `not_searched` (the question was refused, or the turn stopped before the search ended).
+
+| Status | When |
+|--------|------|
+| `400` | An empty or too long question, a `top_k` of `0`, or `files` with no paths, too many paths, or a repository name DocBrain can't read |
+| `403` | The key's role is below viewer |
+| `503` | The search backend is unavailable. DocBrain never answers this case with an empty list |
+
 ### GET /api/v1/ask/picker-trace/{request_id}
 
 Returns the tool-picker trace for a recent `/ask` request — the catalog the
@@ -1982,6 +2022,20 @@ Stop serving a capture at once. **Its author, or an analyst or admin.** Body `{"
 ### POST /api/v1/fragments/:id/purge
 
 Erase a capture everywhere it is kept: its text, its premises and the answers that quoted it. **Requires admin role.** `204`. Cannot be undone.
+
+### POST /api/v1/fragments/:id/overtaken-by
+
+Record that a newer decision overtook this one. `:id` is the older decision, and the body names the newer one: `{"overtaker": "uuid"}`. Any key that may read both decisions can record it.
+
+Every reader who may read the newer decision then sees it under the older one, with its date and link: in `docbrain context`, in the edit hook, and in `docbrain_context`. For those readers, Ask and `POST /api/v1/sources` stop using the older decision as a source. Its text and its code check don't change.
+
+**Response:** `200 OK` with `{"decision": "uuid", "overtaker": "uuid"}`, also when it was already recorded. `404` when your key can't read one of the two, or when both ids are the same. `409` when 20 newer decisions you may read are already recorded for this one.
+
+You can record the same thing from the newer decision. Send `supersedes`, a list of up to 10 capture ids, to `POST /api/v1/fragments`, or to `PATCH /api/v1/fragments/:id` if you wrote that decision. On `PATCH`, the list replaces the one you sent before, and `[]` takes back every entry you recorded. The MCP capture tools and `docbrain_revise` take the same list.
+
+### DELETE /api/v1/fragments/:id/overtaken-by/:overtaker
+
+Take such a record back. The person who recorded it can do this with any of their keys, and so can an editor signed in to the web app who may read both decisions. `204 No Content`, or `404` when there's no record you may take back.
 
 ### POST /api/v1/fragments/withdraw-by-author
 

@@ -4,7 +4,7 @@ DocBrain builds decision guardrails for coding agents: connecting decisions made
 
 ## Shipped
 
-- Pre-edit file context (`docbrain_context`) and 12 MCP tools over HTTP and the MIT [`docbrain-mcp`](crates/docbrain-mcp) stdio connector, plus the Claude Code capture skill.
+- Pre-edit file context (`docbrain_context`) and 13 MCP tools over HTTP and the MIT [`docbrain-mcp`](crates/docbrain-mcp) stdio connector, plus the Claude Code capture skill.
 - Scheduled premise checks with four states (`holds`, `broken`, `uncheckable`, and `dormant`) so unreadable sources don't trigger false alerts.
 - Open Markdown record specification and MIT [`docbrain-knowledge`](crates/docbrain-knowledge) evaluator with a conformance suite, plus offline-verifiable `.dbev` evidence bundles in [`crates/docbrain-evidence`](crates/docbrain-evidence) and [`tools/verify_dbev.py`](tools/verify_dbev.py).
 - Read-only ingestion across 13 built-in sources (Confluence, Slack, Teams, GitHub, GitLab, Jira, PagerDuty, Linear, OpsGenie, Rootly, Zendesk, Intercom, and local files) and custom connectors through the [Connector SDK](docs/connectors.md).
