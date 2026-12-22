@@ -389,6 +389,32 @@ fn the_text_form_says_the_code_contradicts_a_note() {
     );
 }
 
+/// #1175 N24 (review 2c M3): a decision a newer one overtook says so under its own line, one line per overtaker, worded
+/// as the server's `Decision::block` words it; a decision nothing overtook has no such line. Mutant `CliOvertakenDropped`.
+#[test]
+fn the_text_form_says_which_newer_decision_overtook_one() {
+    let decision = |n: u8, by: Value| json!({"id": format!("0b9c3f5e-6a1d-4d8e-9f2a-3c4b5d6e7f8{n}"), "capture_type": "decision", "summary": format!("Decision {n}"),
+        "words": "w", "author": "Ana", "date": "2026-11-02T00:00:00Z", "link": format!("https://docbrain.example.invalid/captures/{n}"), "source_link": null,
+        "control": "tracked", "status": "code still there", "checked_at": null, "group": "still_there", "flagged": by != json!([]), "warnings": [], "overtaken_by": by});
+    let overtaker = |n: u8, kind: &str, date: &str| json!({"id": format!("1b9c3f5e-6a1d-4d8e-9f2a-3c4b5d6e7f8{n}"), "capture_type": kind, "date": date,
+        "link": format!("https://docbrain.example.invalid/captures/1{n}")});
+    let decisions = json!({"repository": "github:acme/app", "paths": ["src/retry.rs"], "compare_version": 1, "count": 2,
+        "items": [
+            decision(1, json!([overtaker(3, "decision", "2026-12-05T09:30:00Z"), overtaker(4, "caveat", "2026-12-06T23:59:59.123456Z")])),
+            decision(2, json!([])),
+        ], "more": 0, "limited_hidden": false, "limited_line": null});
+    let text = text_of(reply("none", json!([]), 0, Value::Null, Value::Null, decisions));
+    assert_eq!(
+        text,
+        "No source found above the floor (3 below it).\n\n\
+         Decisions tied to the files in github:acme/app (2):\n\
+         - decision: Decision 1 (code still there) https://docbrain.example.invalid/captures/1\n\
+         \x20 Overtaken by decision 1b9c3f5e-6a1d-4d8e-9f2a-3c4b5d6e7f83, 2026-12-05: https://docbrain.example.invalid/captures/13\n\
+         \x20 Overtaken by caveat 1b9c3f5e-6a1d-4d8e-9f2a-3c4b5d6e7f84, 2026-12-06: https://docbrain.example.invalid/captures/14\n\
+         - decision: Decision 2 (code still there) https://docbrain.example.invalid/captures/2\n"
+    );
+}
+
 /// A first passage line longer than the cap is cut on a character, never inside one, and says it was cut.
 #[test]
 fn a_long_first_line_is_cut_on_a_character() {

@@ -29,6 +29,11 @@ written answer and no model's judgment. Produced by `POST /api/v1/sources`, `doc
 --json` (the server's reply, byte for byte), and the MCP tool `docbrain_sources` (as
 `structuredContent`). Any tool may produce or consume it.
 
+A decision that a newer decision the caller may read overtook is never one of the sources.
+Each decision tied to the named files lists those newer decisions in `overtaken_by`, which is
+an empty list when none overtook it. A server older than the field leaves it out, which says
+nothing about the decision.
+
 A fact that wasn't checked says why: `none_on_record`, `none_settled`, `claims_may_be_older`,
 `read_failed`, or `stopped_at_turn_limit`. A document's check separates five cases, and `label`
 says each in words:

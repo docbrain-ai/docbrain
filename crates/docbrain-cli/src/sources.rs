@@ -302,7 +302,8 @@ fn first_line(content: &str) -> Option<String> {
     }
 }
 
-/// The decisions tied to the files named: one line each, the ones not listed counted, and the server's line when
+/// The decisions tied to the files named: one line each, then one line per newer decision that overtook it (#1175 N24;
+/// a server without the field sends none), the ones not listed counted, and the server's line when
 /// ties it would not show were left out.
 fn decisions_block(d: &Value) -> Option<String> {
     let items = d["items"].as_array()?;
@@ -312,6 +313,12 @@ fn decisions_block(d: &Value) -> Option<String> {
     }];
     for i in items {
         lines.push(format!("- {}: {} ({}) {}", text(&i["capture_type"]), text(&i["summary"]), text(&i["status"]), text(&i["link"])));
+        // N24: worded as the server's `Decision::block` words it; the date is its day (the reply's dates are UTC).
+        for o in i["overtaken_by"].as_array().into_iter().flatten() {
+            let date = text(&o["date"]);
+            let day = date.split_once('T').map_or(date, |(day, _)| day);
+            lines.push(format!("  Overtaken by {} {}, {}: {}", text(&o["capture_type"]), text(&o["id"]), day, text(&o["link"])));
+        }
     }
     if let Some(more) = d["more"].as_u64().filter(|n| *n > 0) {
         lines.push(format!("- and {more} more"));

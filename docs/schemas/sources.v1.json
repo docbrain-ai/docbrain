@@ -103,6 +103,17 @@
         "note": { "type": "string" }
       }
     },
+    "overtaker": {
+      "type": "object",
+      "description": "A newer decision that overtook this one, named by id, capture type, date and link, never by its words.",
+      "required": ["id", "capture_type", "date", "link"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" },
+        "capture_type": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "link": { "type": "string" }
+      }
+    },
     "decision": {
       "type": "object",
       "required": ["id", "capture_type", "summary", "words", "author", "date", "link", "source_link", "control", "status", "checked_at", "group", "flagged", "warnings"],
@@ -120,7 +131,9 @@
         "checked_at": { "type": ["string", "null"], "format": "date-time" },
         "group": { "type": "string", "examples": ["still_there", "not_checked", "changed"] },
         "flagged": { "type": "boolean" },
-        "warnings": { "type": "array", "items": { "type": "string" } }
+        "warnings": { "type": "array", "items": { "type": "string" } },
+        "overtaken_by": { "type": "array", "items": { "$ref": "#/$defs/overtaker" },
+                          "description": "Each newer decision you may read that overtook this one. Empty when none did. A server older than this field leaves it out: that says nothing about the decision." }
       }
     }
   },
@@ -141,7 +154,8 @@
       "type": "object", "required": ["decided", "about_live_state", "note"],
       "properties": { "decided": { "type": "boolean" }, "about_live_state": { "type": "boolean" }, "note": { "type": ["string", "null"] } }
     },
-    "sources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
+    "sources": { "type": "array", "items": { "$ref": "#/$defs/source" },
+                 "description": "The retrieved sources, one entry per passage. A decision that a newer decision you may read overtook is never one of them." },
     "cutoff": {
       "type": "object", "required": ["top_k", "below_floor", "beyond_top_k"],
       "properties": { "top_k": { "type": "integer", "minimum": 1, "description": "The most sources returned, after the server's cap." },

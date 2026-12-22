@@ -335,7 +335,9 @@ check covers all the capture's claims in one phrase, so it can read *Not found i
 you can read* above this line. If the line is missing, DocBrain found no contradiction that you
 may be told about. It doesn't mean the capture is right.
 
-After the sources come the decisions tied to the files you named, then one line for each of
+After the sources come the decisions tied to the files you named. If a newer decision has
+overtaken one of them, an `Overtaken by` line under it names the newer decision, its date, and
+its link. Then comes one line for each of
 these:
 
 - Part of your question was removed before the search: a value that looked like a secret, or
