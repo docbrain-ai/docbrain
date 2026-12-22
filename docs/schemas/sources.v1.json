@@ -2,14 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docbrain.ai/schemas/sources.v1.json",
   "title": "Sources (docbrain-sources, version 1)",
-  "description": "What DocBrain holds on a question, for an agent that checks sources itself: the retrieved sources, one entry per passage, and the facts code decides about each (a capture's code check, broken claims with their basis, each copy's edit date and whether it is behind its page, the decisions tied to the files named). No prose and no model judgement. A fact that was not checked says why: none on record, none settled by a check, the read failed, or the turn stopped at its limit. Version 1 grows: a later server may send fields and words this copy does not name. Ignore a field you do not know. The words a field can hold are listed in its examples; read a word you do not know as not checked, never as a finding and never as no problem found. A breaking change is version 2.",
+  "description": "What DocBrain holds on a question, for an agent that checks sources itself: the retrieved sources, one entry per passage, and the facts code decides about each (a capture's code check, broken claims with their basis, each copy's edit date and whether it is behind its page, the decisions tied to the files named). No prose and no model judgement. A fact that was not checked says why: none on record, none settled by a check, the text changed since, the read failed, or the turn stopped at its limit. Version 1 grows: a later server may send fields and words this copy does not name. Ignore a field you do not know. The words a field can hold are listed in its examples; read a word you do not know as not checked, never as a finding and never as no problem found. A breaking change is version 2.",
   "type": "object",
   "required": ["format", "version", "question", "refused", "found", "live_state", "sources", "cutoff", "left_out", "more", "stale_claims", "decisions", "access", "degraded", "not_checked", "stopped_at"],
   "$defs": {
     "why": { "type": "string", "examples": ["none_on_record", "read_failed", "stopped_at_turn_limit"] },
     "claims": {
       "type": "object",
-      "description": "How many claims of the document a check settled, of those on record. For a caller limited to some spaces or sources, both count only claims about repositories they can read.",
+      "description": "How many claims of the document a check settled, of those on record. A page's claim is a file path it names, not the whole page. Checked means a connected repository held that path at the last check: what the page says about the file was not compared. For a caller limited to some spaces or sources, both count only claims about repositories they can read.",
       "required": ["checked", "total"],
       "properties": { "checked": { "type": "integer", "minimum": 0 }, "total": { "type": "integer", "minimum": 0 } }
     },
@@ -63,13 +63,13 @@
           "properties": { "behind_since": { "type": "string", "format": "date-time" }, "not_checked": { "$ref": "#/$defs/why" } }
         },
         "check": {
-          "description": "What DocBrain's code checked. For a capture, its check against the code. For a document: broken, when a claim in it broke; no_break_found, when a check settled at least one claim and none broke, with claims; else not_checked, with why (none_on_record, or none_settled with claims, or a fact that was not read). no_break_found says what was checked, not that the document is right or applies to your question. label is the sentence to show.",
+          "description": "What DocBrain's code checked. For a capture, its check against the code. For a document: broken, when a claim in it broke; no_break_found, when a check settled at least one claim and none broke, with claims; else not_checked, with why (none_on_record, or none_settled with claims, or text_changed_since when the page was indexed again after its claims were read, or a fact that was not read). no_break_found says what was checked, not that the document is right or applies to your question. label is the sentence to show.",
           "type": "object",
           "required": ["state", "label"],
           "properties": {
             "state": { "type": "string", "examples": ["checked_against_code", "code_changed", "not_checked_against_code", "cannot_be_checked_now", "not_found", "not_found_where_you_can_read", "does_not_match", "broken", "line_gone", "no_break_found", "not_checked"] },
             "label": { "type": "string" },
-            "why": { "type": "string", "examples": ["none_on_record", "none_settled", "read_failed", "stopped_at_turn_limit"] },
+            "why": { "type": "string", "examples": ["none_on_record", "none_settled", "text_changed_since", "read_failed", "stopped_at_turn_limit"] },
             "claims": { "$ref": "#/$defs/claims" }
           }
         },

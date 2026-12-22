@@ -29,18 +29,21 @@ judgment. Produced by `POST /api/v1/sources`, `docbrain sources --json` (the ser
 byte for byte), and the MCP tool `docbrain_sources` (as `structuredContent`). Any tool may
 produce or consume it.
 
-A fact that wasn't checked says why: `none_on_record`, `none_settled`, `read_failed`, or
-`stopped_at_turn_limit`. A document's check separates four cases, and `label` says each in words:
+A fact that wasn't checked says why: `none_on_record`, `none_settled`, `text_changed_since`,
+`read_failed`, or `stopped_at_turn_limit`. A document's check separates five cases, and `label`
+says each in words:
 
 | The page | `state` | Also sent |
 |-|-|-|
 | no claim on record | `not_checked` | `why`: `none_on_record` |
 | claims on record, none settled by a check | `not_checked` | `why`: `none_settled`, and `claims` |
+| claims on record, read before the page was last indexed | `not_checked` | `why`: `text_changed_since` |
 | at least one claim checked, none broken | `no_break_found` | `claims`: how many were checked, of how many |
 | a broken claim | `broken` | `stale_claims`: which ones |
 
-`no_break_found` says what was checked. It doesn't say the page is right, or that it answers the
-question. For a caller limited to some spaces or sources, the counts and the first two cases
+A page's claim is a file path it names. `no_break_found` says a connected repository held at
+least one of those paths at the last check, and that none broke. It doesn't say the page is right, or that it answers the question. For a
+caller limited to some spaces or sources, the counts and the first three cases
 cover only claims about repositories they can read, and `label` says so. A consumer never reads
 a missing fact as a good one. `found` says
 whether the search ran: `none` means it ran and found nothing readable above the floor, and

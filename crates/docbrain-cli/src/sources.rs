@@ -252,7 +252,7 @@ const CHECK_STATES: [&str; 10] = [
 ];
 
 /// A source's check: the server's own words for it, or why it was not checked. A state this client does not know, from a
-/// newer server, is said as not checked with the server's words beside it, as the schema tells every consumer (#1319).
+/// newer server, is said as not checked with the server's words beside it, as the schema tells every consumer.
 fn check(c: &Value) -> String {
     let label = c["label"].as_str();
     match c["state"].as_str() {
@@ -266,17 +266,8 @@ fn check(c: &Value) -> String {
         return label.to_owned();
     }
     match c["state"].as_str() {
-        Some("not_checked") => {
-            let why = match c["why"].as_str() {
-                Some("none_on_record") => "none on record",
-                Some("none_settled") => "no claim on record was settled by a check",
-                Some("read_failed") => "the read failed",
-                Some("stopped_at_turn_limit") => "stopped at the turn limit",
-                Some(other) => other,
-                None => "no reason given",
-            };
-            format!("not checked: {why}")
-        }
+        // Version 1 always sends the label, so this is a reply that breaks its own schema: the server's word is enough.
+        Some("not_checked") => format!("not checked: {}", c["why"].as_str().unwrap_or("no reason given")),
         Some(state) => state.to_owned(),
         None => "not checked: no reason given".to_owned(),
     }

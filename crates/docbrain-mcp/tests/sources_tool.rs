@@ -30,7 +30,7 @@ const BODY: &str = "{\"version\":1,  \"format\":\"docbrain-sources\",\n \"zz_add
 \"sources\":[{\"rank\":1,\"id\":\"ENG-1\",\"document_id\":\"ENG-1\",\"kind\":\"document\",\"title\":\"Payment worker retries\",\
 \"link\":\"https://wiki.example.invalid/ENG-1\",\"space\":\"ENG\",\"source_type\":\"confluence\",\"heading\":\"Retries\",\
 \"position\":0,\"content\":\"Three attempts, then the dead-letter queue.\",\"edited\":\"2026-11-02\",\"copy\":\"current\",\
-\"check\":{\"state\":\"not_checked\",\"why\":\"none_on_record\"},\"stale_claims\":[]}],\
+\"check\":{\"state\":\"not_checked\",\"why\":\"none_on_record\",\"label\":\"Not checked: no claim on record\"},\"stale_claims\":[]}],\
 \"cutoff\":{\"top_k\":5,\"below_floor\":2,\"beyond_top_k\":0},\"left_out\":{\"deleted\":0},\"more\":0,\"stale_claims\":[],\
 \"decisions\":{\"not_checked\":\"no_files_named\"},\"access\":null,\"degraded\":[],\
 \"not_checked\":[{\"what\":\"conflicts between sources\",\"why\":\"no code decides one yet\"}],\"stopped_at\":null}";
@@ -241,7 +241,7 @@ async fn output_schema_is_listed_only_from_2025_06_18() {
     assert!(listed(&http, "docbrain_sources").get("outputSchema").is_some(), "the HTTP door's list carries it");
 }
 
-/// #1319: version 1 may gain fields and words. A reply that holds some this connector does not know is carried whole;
+/// Version 1 may gain fields and words. A reply that holds some this connector does not know is carried whole;
 /// the listed `outputSchema` closes no object and no list of words, and tells the host how to read one it does not know.
 /// Mutant: a word list closed in the listed schema.
 #[tokio::test]
@@ -274,6 +274,7 @@ async fn the_descriptions_say_which_tool_is_for_what() {
     assert!(described.contains("For an agent that reads and checks the sources itself") && described.contains("docbrain_ask"), "{described}");
     assert!(described.contains("pass the files you are about to change as file_paths"), "M11: {described}");
     assert!(described.contains("No written answer"), "{described}");
+    assert!(described.contains("A page's claim is a file path it names"), "a check that does not say what it checks: {described}");
     let inputs = src["inputSchema"]["properties"].as_object().expect("properties");
     let names: Vec<&str> = inputs.keys().map(String::as_str).collect();
     for name in ["question", "spaces", "file_paths", "top_k"] {

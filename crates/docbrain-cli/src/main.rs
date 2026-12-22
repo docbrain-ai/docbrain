@@ -157,8 +157,8 @@ enum Commands {
     },
     /// What DocBrain holds on a question, for an agent or a person who checks the sources themselves: the ranked
     /// sources, each with its link, its edit date and what DocBrain's code knows about it (a capture's check against
-    /// the code, a broken claim), and the team decisions tied to the files named. No written answer: for one, use
-    /// `ask`.
+    /// the code; for a page, how many of the file paths it names were checked and whether one broke), and the team
+    /// decisions tied to the files named. No written answer: for one, use `ask`.
     Sources {
         /// The question to ask
         question: String,

@@ -42,11 +42,11 @@ const BODY: &str = "{\"version\":1,  \"format\":\"docbrain-sources\",\n \"zz_add
 {\"rank\":1,\"id\":\"ENG-1\",\"document_id\":\"ENG-1\",\"kind\":\"document\",\"title\":\"Payment worker retries\",\
 \"link\":\"https://wiki.example.invalid/ENG-1\",\"space\":\"ENG\",\"source_type\":\"confluence\",\"heading\":\"Retries\",\
 \"position\":0,\"content\":\"Three attempts, then the dead-letter queue.\\nThe budget resets hourly.\",\"edited\":\"2026-11-02\",\
-\"copy\":\"current\",\"check\":{\"state\":\"not_checked\",\"why\":\"none_on_record\"},\"stale_claims\":[]},\
+\"copy\":\"current\",\"check\":{\"state\":\"not_checked\",\"why\":\"none_on_record\",\"label\":\"Not checked: no claim on record\"},\"stale_claims\":[]},\
 {\"rank\":1,\"id\":\"ENG-1\",\"document_id\":\"ENG-1\",\"kind\":\"document\",\"title\":\"Payment worker retries\",\
 \"link\":\"https://wiki.example.invalid/ENG-1\",\"space\":\"ENG\",\"source_type\":\"confluence\",\"heading\":\"Backoff\",\
 \"position\":1,\"content\":\"Backoff doubles each time.\",\"edited\":\"2026-11-02\",\
-\"copy\":\"current\",\"check\":{\"state\":\"not_checked\",\"why\":\"none_on_record\"},\"stale_claims\":[]},\
+\"copy\":\"current\",\"check\":{\"state\":\"not_checked\",\"why\":\"none_on_record\",\"label\":\"Not checked: no claim on record\"},\"stale_claims\":[]},\
 {\"rank\":2,\"id\":\"fragment:0b9c3f5e-6a1d-4d8e-9f2a-3c4b5d6e7f80\",\"document_id\":\"fragment:0b9c3f5e-6a1d-4d8e-9f2a-3c4b5d6e7f80\",\
 \"kind\":\"capture\",\"title\":\"Keep the retry budget at three\",\
 \"link\":\"https://docbrain.example.invalid/captures/0b9c3f5e-6a1d-4d8e-9f2a-3c4b5d6e7f80\",\"space\":\"ENG\",\
@@ -64,7 +64,7 @@ const BODY: &str = "{\"version\":1,  \"format\":\"docbrain-sources\",\n \"zz_add
 /// its own), each with its first non-blank passage line, then the degraded and not-checked lines.
 const TEXT: &str = "1. Payment worker retries
    https://wiki.example.invalid/ENG-1
-   edited 2026-11-02 · not checked: none on record
+   edited 2026-11-02 · Not checked: no claim on record
    Three attempts, then the dead-letter queue.
 
 2. Keep the retry budget at three
@@ -285,11 +285,11 @@ fn the_text_form_says_why_there_is_nothing_and_what_was_left_out() {
 
     let one = json!([{"rank": 1, "id": "ENG-1", "document_id": "ENG-1", "kind": "document", "title": "T", "link": "https://wiki.example.invalid/ENG-1",
         "space": "ENG", "source_type": "confluence", "heading": null, "position": 0, "content": "a line", "edited": "2026-11-02", "copy": "current",
-        "check": {"state": "not_checked", "why": "stopped_at_turn_limit"}, "stale_claims": []}]);
+        "check": {"state": "not_checked", "why": "stopped_at_turn_limit", "label": "Not checked: stopped at the turn limit"}, "stale_claims": []}]);
     let cut = text_of(reply("some", one.clone(), 4, Value::Null, json!("reading each source's facts"), json!({"not_checked": "read_failed"})));
     assert_eq!(
         cut,
-        "1. T\n   https://wiki.example.invalid/ENG-1\n   edited 2026-11-02 · not checked: stopped at the turn limit\n   a line\n\n\
+        "1. T\n   https://wiki.example.invalid/ENG-1\n   edited 2026-11-02 · Not checked: stopped at the turn limit\n   a line\n\n\
          4 more passages left out to keep the reply within its size.\n\
          The turn stopped at reading each source's facts: what it had is shown.\n\
          Decisions tied to the files: not checked (read_failed).\n"
@@ -323,13 +323,14 @@ fn check_line(check: Value) -> String {
     text.lines().nth(2).and_then(|l| l.strip_prefix("   undated · ")).unwrap_or_else(|| panic!("{text}")).to_owned()
 }
 
-/// #1319: what was checked is said in the server's own words, so the CLI and an agent reading the reply see the same.
+/// What was checked is said in the server's own words, so the CLI and an agent reading the reply see the same.
 /// Mutant: the CLI's own words for a check that is not made.
 #[test]
 fn the_text_form_says_a_pages_check_in_the_servers_words() {
     for check in [
         json!({"state": "not_checked", "why": "none_on_record", "label": "Not checked: no claim on record"}),
         json!({"state": "not_checked", "why": "none_settled", "label": "5 claims on record, none settled by a check", "claims": {"checked": 0, "total": 5}}),
+        json!({"state": "not_checked", "why": "text_changed_since", "label": "Not checked: the page's text changed after its claims were read"}),
         json!({"state": "no_break_found", "label": "No break found: 3 of 11 claims checked against the code, the other 8 not settled", "claims": {"checked": 3, "total": 11}}),
         json!({"state": "broken", "label": "Broken"}),
     ] {
@@ -337,7 +338,7 @@ fn the_text_form_says_a_pages_check_in_the_servers_words() {
     }
 }
 
-/// #1319: version 1 may gain words. A state this CLI does not know reads as not checked, with the server's words beside
+/// Version 1 may gain words. A state this CLI does not know reads as not checked, with the server's words beside
 /// it, never as a finding of its own; every state the published schema names is one it knows. A `found` it does not know
 /// is never "no source found". Mutants: an unknown state's label shown as a check; an unknown `found` read as none.
 #[test]
@@ -378,7 +379,7 @@ fn a_long_first_line_is_cut_on_a_character() {
 fn denied(mode: &str, fully: bool) -> String {
     let one = json!([{"rank": 1, "id": "ENG-1", "document_id": "ENG-1", "kind": "document", "title": "T", "link": "L",
         "space": "ENG", "source_type": "confluence", "heading": null, "position": 0, "content": "a line", "edited": "undated", "copy": "current",
-        "check": {"state": "not_checked", "why": "none_on_record"}, "stale_claims": []}]);
+        "check": {"state": "not_checked", "why": "none_on_record", "label": "Not checked: no claim on record"}, "stale_claims": []}]);
     let (found, sources) = if fully { ("none", json!([])) } else { ("some", one) };
     let mut v: Value = serde_json::from_str(&reply(found, sources, 0, Value::Null, Value::Null, json!({"not_checked": "no_files_named"})))
         .expect("a reply");
@@ -413,7 +414,7 @@ fn the_text_form_says_a_denial_with_its_referral_unless_silent() {
     let partial = text_of(denied("disclosed_no_count", false));
     assert!(partial.ends_with("\n\nSome related content was filtered based on your permissions and isn't shown.\n"), "{partial}");
     let partial = text_of(denied("silent", false));
-    assert_eq!(partial, "1. T\n   L\n   undated · not checked: none on record\n   a line\n", "{partial}");
+    assert_eq!(partial, "1. T\n   L\n   undated · Not checked: no claim on record\n   a line\n", "{partial}");
 }
 
 /// Slice B, the first Medium filed on #1201's slice A: the access filter hid some hits and the rest fell under the
