@@ -757,6 +757,7 @@ impl<B: Backend> McpServer<B> {
                                 "type": "string",
                                 "description": "Optional: the id of an open question (a gap) this capture answers; it closes that question"
                             },
+                            "supersedes": supersedes_schema(),
                             "premises": {
                                 "type": "array",
                                 "items": {
@@ -801,6 +802,12 @@ impl<B: Backend> McpServer<B> {
                                 "type": "array",
                                 "items": { "type": "string" },
                                 "description": "Repo-relative paths about to change, e.g. [\"src/auth/session.rs\"]. No line suffix: \"src/auth/session.rs:42\" is wrong and will be rejected. Max 100."
+                            },
+                            "repositories": {
+                                "type": "array",
+                                "items": { "type": "string" },
+                                "maxItems": 3,
+                                "description": "Optional: your checkout's git remotes as owner and name, e.g. [\"github:acme/app\"], the branch's upstream first. Send them when DocBrain is a remote MCP server, which cannot see your checkout: then the decisions tied to these files are matched to your repository, with their stops and the newer decisions that overtook them. A local connector reads its own checkout and ignores this."
                             }
                         },
                         "required": ["file_paths"]
@@ -867,6 +874,7 @@ impl<B: Backend> McpServer<B> {
                                 "type": "string",
                                 "description": "Optional: the id of an open question (a gap) this capture answers; it closes that question"
                             },
+                            "supersedes": supersedes_schema(),
                             "premises": {
                                 "type": "array",
                                 "items": {
@@ -903,7 +911,8 @@ impl<B: Backend> McpServer<B> {
                                     "required": ["premise_type", "expression"]
                                 }
                             },
-                            "withdraw_reason": { "type": "string", "description": with_secret_guardrail("Withdraw instead of editing; why (max 1000 characters, shown with it).") }
+                            "withdraw_reason": { "type": "string", "description": with_secret_guardrail("Withdraw instead of editing; why (max 1000 characters, shown with it).") },
+                            "supersedes": supersedes_schema()
                         },
                         "required": ["id"]
                     }
@@ -1351,6 +1360,7 @@ impl<B: Backend> McpServer<B> {
         if let Some(gap) = &gap_id {
             body["gap_cluster_id"] = json!(gap);
         }
+        with_supersedes(&mut body, args);
 
         match self.create_fragment(&body).await? {
             Ok(result) => {
@@ -1534,11 +1544,20 @@ impl<B: Backend> McpServer<B> {
 
         // #522 T8, T9: in a checkout, `context` v2 for its repository, whose `text` the server ordered and capped
         // (N20), so it is shown unchanged. A server without v2 answers 404: v1, after N7's line. Outside a checkout
-        // (the server's own door) there is no repository to name, so v1 as before.
-        if !self.checkout.is_empty() {
+        // (the server's own door) v2 for the repositories the agent names (review M1, R522-96: MCP is one of v2's
+        // surfaces, so an overtaken decision is flagged and the newer one named there too); naming none, v1 as before.
+        let repositories: Vec<String> = if self.checkout.is_empty() {
+            args["repositories"]
+                .as_array()
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                .unwrap_or_default()
+        } else {
+            self.checkout.clone()
+        };
+        if !repositories.is_empty() {
             let request = ApiRequest::post(
                 ApiPath::fixed("/api/v1/fragments/context/v2"),
-                json!({ "repositories": self.checkout, "file_paths": paths }),
+                json!({ "repositories": repositories, "file_paths": paths }),
             );
             let text = match self.json(request).await {
                 Ok(body) => body["text"]
@@ -1749,6 +1768,7 @@ impl<B: Backend> McpServer<B> {
         if let Some(gap) = &gap_id {
             body["gap_cluster_id"] = json!(gap);
         }
+        with_supersedes(&mut body, args);
 
         match self.create_fragment(&body).await? {
             Ok(result) => {
@@ -1920,7 +1940,7 @@ const START_NEW_CONVERSATION: &str = "start a new conversation: omit session_id"
 
 /// `docbrain_sources`' description (#1201, piece 1's L4 and M11): which tool is for what, in plain words, and the files
 /// to pass.
-const SOURCES_DESCRIPTION: &str = "For an agent that reads and checks the sources itself: what DocBrain holds on a question, ranked, with each source's link and passages and the facts DocBrain's code decides about it: its edit date, whether DocBrain's copy is behind the page, a capture's check against the code, and any broken claim in it. A fact that was not checked says why. No written answer and no model judgement. Before changing code, pass the files you are about to change as file_paths: the team decisions tied to them come back too. For a written answer, call docbrain_ask.";
+const SOURCES_DESCRIPTION: &str = "For an agent that reads and checks the sources itself: what DocBrain holds on a question, ranked, with each source's link and passages and the facts DocBrain's code decides about it. Those are its edit date, whether DocBrain's copy is behind the page, and what the code checked. A capture is checked against the code. When a capture carries contradicted, the code contradicts it: don't rely on that note until you have checked the code. For a page, the check says how many of its claims were checked and whether one broke. A page's claim is a file path it names: checked means a connected repository held that path at the last check, not that the page is right. A fact that was not checked says why. No written answer and no model judgement. Before changing code, pass the files you are about to change as file_paths: the team decisions tied to them come back too. For a written answer, call docbrain_ask.";
 
 /// The sentence of [`SOURCES_DESCRIPTION`] that asks for `file_paths`, left out where the tool lists none.
 const SOURCES_FILES_SENTENCE: &str =
@@ -1928,12 +1948,12 @@ const SOURCES_FILES_SENTENCE: &str =
 
 /// `docbrain_sources`' `outputSchema` (MCP 2025-06-18): the object's name and version and the fields version 1 always
 /// carries (`docs/schemas/sources.v1.json` is the full schema). Open, never `additionalProperties: false`: version 1
-/// grows by adding fields, and a host checks `structuredContent` against this, so a closed schema would refuse a newer
+/// grows by adding fields and words, and a host checks `structuredContent` against this, so a closed schema would refuse a newer
 /// server's reply.
 fn sources_output_schema() -> Value {
     json!({
         "type": "object",
-        "description": "docbrain-sources version 1: docs/schemas/sources.v1.json",
+        "description": "docbrain-sources version 1: docs/schemas/sources.v1.json. Ignore a field you do not know, and read a word you do not know as not checked, except in contradicted, where any state is a contradiction.",
         "required": ["format", "version", "question", "refused", "found", "live_state", "sources", "cutoff", "left_out",
                      "more", "stale_claims", "decisions", "access", "degraded", "not_checked", "stopped_at"],
         "properties": {
@@ -1953,6 +1973,22 @@ fn sources_output_schema() -> Value {
 const CAPTURE_SECRET_GUARDRAIL: &str = "Never include a secret value: a password, token, API key, private key, or a connection string or URL with credentials. Write where it lives instead, e.g. 'the database password is in the team vault' or the variable that carries it, DB_PASSWORD. DocBrain refuses a capture that holds a secret.";
 
 /// A capture tool's description, or a text argument's, followed by the secret guardrail.
+/// #522 slice 3 (N26): the decisions a capture overtakes, by id; on a revise, the whole list after it.
+fn supersedes_schema() -> Value {
+    json!({
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "Optional: the ids of earlier decisions this one replaces (from docbrain_context). Each is recorded only if you may read it; on docbrain_revise, the whole list after the edit"
+    })
+}
+
+/// Passes `supersedes` through to the capture or revise body when the caller gave a list.
+fn with_supersedes(body: &mut Value, args: &Value) {
+    if let Some(list) = args.get("supersedes").filter(|v| v.is_array()) {
+        body["supersedes"] = list.clone();
+    }
+}
+
 fn with_secret_guardrail(description: &str) -> String {
     format!("{description} {CAPTURE_SECRET_GUARDRAIL}")
 }
@@ -2033,8 +2069,9 @@ enum ReviseIntent {
 fn revise_intent(args: &Value) -> Result<ReviseIntent, String> {
     let text = args.get("text").and_then(Value::as_str);
     let premises = args.get("premises").filter(|v| v.is_array());
+    let supersedes = args.get("supersedes").filter(|v| v.is_array());
     let reason = args.get("withdraw_reason").and_then(Value::as_str);
-    match (text.is_some() || premises.is_some(), reason) {
+    match (text.is_some() || premises.is_some() || supersedes.is_some(), reason) {
         (true, Some(_)) => Err("choose one: edit (text/premises) or withdraw (withdraw_reason), not both".into()),
         (false, None) => Err("nothing to do: give text and/or premises to edit, or withdraw_reason to withdraw".into()),
         (false, Some(r)) if r.trim().is_empty() => Err("withdraw_reason cannot be blank: it is shown with the capture".into()),
@@ -2054,6 +2091,9 @@ fn revise_intent(args: &Value) -> Result<ReviseIntent, String> {
             }
             if let Some(p) = premises {
                 body.insert("premises".into(), p.clone());
+            }
+            if let Some(s) = supersedes {
+                body.insert("supersedes".into(), s.clone());
             }
             Ok(ReviseIntent::Edit(Value::Object(body)))
         }
@@ -2678,6 +2718,15 @@ mod tests {
         assert!(revise_intent(&serde_json::json!({"id": "x", "withdraw_reason": "   "})).is_err(), "a blank reason");
     }
 
+    /// #522 slice 3: a revise of what the capture supersedes alone is an edit carrying the list, and nothing else.
+    #[test]
+    fn revise_passes_supersedes_alone() {
+        let intent = revise_intent(&serde_json::json!({"id": "x", "supersedes": ["a", "b"]}));
+        let Ok(ReviseIntent::Edit(body)) = intent else { panic!("an edit: {intent:?}") };
+        assert_eq!(body, serde_json::json!({"supersedes": ["a", "b"]}));
+        assert!(revise_intent(&serde_json::json!({"id": "x", "supersedes": [], "withdraw_reason": "r"})).is_err(), "both");
+    }
+
     #[test]
     fn refusals_are_reported_in_the_servers_words() {
         let limit = CaptureFailure { status: 429, kind: "capture_limit".into(), message: "capture limit reached: 60 an hour".into(), id: None, retry_after_secs: Some(17) };
@@ -2769,14 +2818,14 @@ mod tests {
             (
                 "docbrain_annotate",
                 &["annotation"],
-                &["file_path", "line_range", "fragment_type", "code_snippet", "space", "gap_id", "premises"],
+                &["file_path", "line_range", "fragment_type", "code_snippet", "space", "gap_id", "premises", "supersedes"],
             ),
             (
                 "docbrain_commit_capture",
                 &["intent", "diff_summary", "commit_message"],
-                &["file_paths", "space", "gap_id", "premises"],
+                &["file_paths", "space", "gap_id", "premises", "supersedes"],
             ),
-            ("docbrain_revise", &["text", "withdraw_reason"], &["id", "premises"]),
+            ("docbrain_revise", &["text", "withdraw_reason"], &["id", "premises", "supersedes"]),
         ];
         const OTHER_TOOLS: &[&str] = &[
             "docbrain_ask",

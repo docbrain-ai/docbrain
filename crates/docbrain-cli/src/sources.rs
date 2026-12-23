@@ -84,8 +84,8 @@ pub(crate) async fn run(
     Ok(())
 }
 
-/// The text form: one block per source (title, link, edit date, check, first passage line), the decisions tied to the
-/// files, then one line each for a removed part of the question and for what was left out, hidden, degraded or not
+/// The text form: one block per source (title, link, edit date, check, what contradicts it, its broken claims, first passage
+/// line), the decisions tied to the files, then one line each for a removed part of the question and for what was left out, hidden, degraded or not
 /// checked. Never an empty output: nothing found says why.
 fn render(reply: &Value) -> String {
     let mut sections = Vec::new();
@@ -93,7 +93,7 @@ fn render(reply: &Value) -> String {
     if sources.is_empty() {
         sections.push(nothing_found(reply));
     } else {
-        sections.push(blocks(sources));
+        sections.push(blocks(sources, &reply["stale_claims"]));
     }
     if let Some(d) = decisions_block(&reply["decisions"]) {
         sections.push(d);
@@ -146,6 +146,7 @@ fn nothing_found(reply: &Value) -> String {
             (None, Some(stage)) => format!("Not searched: the turn stopped at {stage}."),
             (None, None) => "Not searched.".to_owned(),
         },
+        Some(word) if !matches!(word, "none" | "some") => format!("No source is shown, and this CLI does not know why ({word})."),
         _ => match (full_denial(&reply["access"]), reply["cutoff"]["below_floor"].as_u64().filter(|n| *n > 0)) {
             (Some(line), _) => line,
             (None, Some(n)) => format!("No source found above the floor ({n} below it)."),
@@ -207,7 +208,8 @@ fn referral(access: &Value) -> Option<&str> {
 }
 
 /// One block per source: its passages share a rank, so the first passage of each rank speaks for the source.
-fn blocks(sources: &[Value]) -> String {
+/// `claims` is the reply's `stale_claims`, which each source points into.
+fn blocks(sources: &[Value], claims: &Value) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut last_rank = None;
     for s in sources {
@@ -227,6 +229,14 @@ fn blocks(sources: &[Value]) -> String {
             text(&s["link"]),
             check(&s["check"]),
         );
+        if let Some(line) = contradicted(&s["contradicted"]) {
+            block.push_str("\n   ");
+            block.push_str(&line);
+        }
+        for line in stale(&s["stale_claims"], claims) {
+            block.push_str("\n   ");
+            block.push_str(&line);
+        }
         if let Some(line) = first_line(s["content"].as_str().unwrap_or_default()) {
             block.push_str("\n   ");
             block.push_str(&line);
@@ -236,25 +246,72 @@ fn blocks(sources: &[Value]) -> String {
     out.join("\n\n")
 }
 
-/// A source's check: the server's label, or why it was not checked.
+/// The states of a check version 1 names (`docs/schemas/sources.v1.json`), `not_checked` apart.
+const CHECK_STATES: [&str; 10] = [
+    "checked_against_code",
+    "code_changed",
+    "not_checked_against_code",
+    "cannot_be_checked_now",
+    "not_found",
+    "not_found_where_you_can_read",
+    "does_not_match",
+    "broken",
+    "line_gone",
+    "no_break_found",
+];
+
+/// A source's check: the server's own words for it, or why it was not checked. A state this client does not know, from a
+/// newer server, is said as not checked with the server's words beside it, as the schema tells every consumer.
 fn check(c: &Value) -> String {
-    if let Some(label) = c["label"].as_str() {
+    let label = c["label"].as_str();
+    match c["state"].as_str() {
+        Some(state) if state != "not_checked" && !CHECK_STATES.contains(&state) => {
+            let said = label.map(|l| format!(" ({l})")).unwrap_or_default();
+            return format!("not checked: this CLI does not know {state}{said}");
+        }
+        _ => {}
+    }
+    if let Some(label) = label {
         return label.to_owned();
     }
     match c["state"].as_str() {
-        Some("not_checked") => {
-            let why = match c["why"].as_str() {
-                Some("none_on_record") => "none on record",
-                Some("read_failed") => "the read failed",
-                Some("stopped_at_turn_limit") => "stopped at the turn limit",
-                Some(other) => other,
-                None => "no reason given",
-            };
-            format!("not checked: {why}")
-        }
+        // Version 1 always sends the label, so this is a reply that breaks its own schema: the server's word is enough.
+        Some("not_checked") => format!("not checked: {}", c["why"].as_str().unwrap_or("no reason given")),
         Some(state) => state.to_owned(),
         None => "not checked: no reason given".to_owned(),
     }
+}
+
+/// What the code contradicts a note by, on one line: the server's words, then the claims it names. The check above it is
+/// one word for all the note's claims and may not say so.
+fn contradicted(c: &Value) -> Option<String> {
+    // An object with no words, which version 1 never sends, is still a contradiction: never dropped.
+    let said = c.as_object().map(|_| c["label"].as_str().or(c["state"].as_str()).unwrap_or("no reason given"))?;
+    let claims: Vec<String> = c["expressions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|e| e.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect();
+    let named = if claims.is_empty() { String::new() } else { format!(" ({})", claims.join(", ")) };
+    Some(format!("Contradicted by the code: {said}{named}"))
+}
+
+/// The claims of a source that no longer hold, one line each in the server's words. A claim about a repository the caller
+/// can't read is told here alone, unnamed: neither the check nor `contradicted` says it.
+fn stale(indexes: &Value, claims: &Value) -> Vec<String> {
+    indexes
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|i| {
+            let claim = i.as_u64().and_then(|i| usize::try_from(i).ok()).and_then(|i| claims.get(i));
+            // An index with no claim behind it, which version 1 never sends, is still a broken claim: never dropped.
+            let note = claim.and_then(|c| c["note"].as_str()).unwrap_or("⚠ Out of date: a claim that no longer holds (the server sent no words for it)");
+            note.split_whitespace().collect::<Vec<_>>().join(" ")
+        })
+        .collect()
 }
 
 /// The first line of a passage with text on it, trimmed, cut on a character past [`FIRST_LINE_CHARS`].
@@ -266,7 +323,8 @@ fn first_line(content: &str) -> Option<String> {
     }
 }
 
-/// The decisions tied to the files named: one line each, the ones not listed counted, and the server's line when
+/// The decisions tied to the files named: one line each, then one line per newer decision that overtook it (#1175 N24;
+/// a server without the field sends none), the ones not listed counted, and the server's line when
 /// ties it would not show were left out.
 fn decisions_block(d: &Value) -> Option<String> {
     let items = d["items"].as_array()?;
@@ -276,6 +334,12 @@ fn decisions_block(d: &Value) -> Option<String> {
     }];
     for i in items {
         lines.push(format!("- {}: {} ({}) {}", text(&i["capture_type"]), text(&i["summary"]), text(&i["status"]), text(&i["link"])));
+        // N24: worded as the server's `Decision::block` words it; the date is its day (the reply's dates are UTC).
+        for o in i["overtaken_by"].as_array().into_iter().flatten() {
+            let date = text(&o["date"]);
+            let day = date.split_once('T').map_or(date, |(day, _)| day);
+            lines.push(format!("  Overtaken by {} {}, {}: {}", text(&o["capture_type"]), text(&o["id"]), day, text(&o["link"])));
+        }
     }
     if let Some(more) = d["more"].as_u64().filter(|n| *n > 0) {
         lines.push(format!("- and {more} more"));

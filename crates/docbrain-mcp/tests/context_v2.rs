@@ -4,7 +4,8 @@
 //! upstream remote, `origin`, `upstream`) with the paths, and shows the server's `text` unchanged: the server ordered
 //! and capped it (N20), so the connector never reorders or cuts it. A server without v2 answers 404: the connector asks
 //! v1 and shows N7's line, "DocBrain not checked: the server is older than this client". A connector with no checkout
-//! (the server's in-process door) has no repository to name, so it asks v1 as before. All values are synthetic.
+//! (the server's in-process door) asks v2 for the repositories the agent names (review M1), and v1 as before when it
+//! names none. All values are synthetic.
 //!
 //! Mutants: `TextReordered` and `TextCut` fail `renders_the_servers_text_unchanged_and_in_order`; `RemotesOutOfOrder`
 //! fails `sends_the_checkouts_remotes_in_t9s_order` and `the_connector_started_in_a_checkout_asks_v2_with_its_remotes`;
@@ -93,6 +94,17 @@ async fn context(server: &McpServer<Recording>, paths: Value) -> Value {
     response.result.expect("a result")
 }
 
+async fn context_with(server: &McpServer<Recording>, arguments: Value) -> Value {
+    let request: JsonRpcRequest = serde_json::from_value(json!({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": "docbrain_context", "arguments": arguments }
+    }))
+    .expect("request");
+    let response = server.handle_request(request).await;
+    assert!(response.error.is_none(), "a protocol error: {:?}", response.error);
+    response.result.expect("a result")
+}
+
 fn text(result: &Value) -> &str {
     result["content"][0]["text"].as_str().unwrap_or_default()
 }
@@ -122,7 +134,29 @@ async fn sends_the_checkouts_remotes_in_t9s_order() {
     assert_eq!(body["file_paths"], json!(["src/a.rs", "docs/b.md"]));
 }
 
-/// The server's in-process door has no checkout, so no repository to name: v1 as before, and no line.
+/// Review M1 (R522-96 names MCP among v2's surfaces): the server's in-process door has no checkout, so the agent names
+/// its repositories; the door asks v2 for them and shows v2's text, where an overtaken decision is flagged and the newer
+/// one named. In a checkout, the checkout's remotes are sent, not the agent's. Mutant `DoorIgnoresSentRepositories`.
+#[tokio::test]
+async fn a_connector_with_no_checkout_asks_v2_for_the_repositories_it_is_sent() {
+    let backend = Recording::by_path((200, v2_reply(TEXT).to_string()), json!({"blocks": [{"kind": "note", "text": "v1 must not be asked"}]}));
+    let server = McpServer::with_backend(backend.clone());
+    let named = json!(["github:acme/app"]);
+    let result = context_with(&server, json!({"file_paths": ["src/a.rs"], "repositories": named})).await;
+    assert_eq!(text(&result), TEXT, "v2's text, unchanged: {result}");
+    let sent = backend.sent();
+    let paths: Vec<&str> = sent.iter().map(|r| r.path.as_str()).collect();
+    assert_eq!(paths, [V2], "one v2 call, no v1");
+    assert_eq!(sent[0].body.as_ref().expect("a body")["repositories"], named);
+
+    let backend = Recording::by_path((200, v2_reply(TEXT).to_string()), v1_reply());
+    let server = McpServer::with_backend(backend.clone()).with_checkout(t9());
+    context_with(&server, json!({"file_paths": ["src/a.rs"], "repositories": named})).await;
+    assert_eq!(backend.sent()[0].body.as_ref().expect("a body")["repositories"], json!(t9()), "the checkout's own remotes");
+}
+
+/// The server's in-process door, when the agent names no repository: there is none to ask v2 for, so v1 as before
+/// (R522-86), and no line.
 #[tokio::test]
 async fn a_connector_with_no_checkout_asks_v1_as_before() {
     let backend = Recording::by_path((200, v2_reply(TEXT).to_string()), v1_reply());
