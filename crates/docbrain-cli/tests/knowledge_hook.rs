@@ -750,8 +750,8 @@ mod not_checked_line_per_case {
 
     /// #1107 review 2: git that refuses the checkout (owned by another user, as a repository mounted into a container
     /// under another uid is), no git on the hook's `PATH`, and a `.git` file whose git directory is gone (a linked
-    /// worktree or a submodule copied without it, recheck M1) are not "no repository": the line says git failed, the
-    /// case is counted before the remotes are known, and nothing is sent.
+    /// worktree or a submodule copied without it, recheck M1; git 2.56 has new words for it) are not "no repository":
+    /// the line says git failed, the case is counted before the remotes are known, and nothing is sent.
     #[test]
     fn git_failed() {
         let r = checkout();
@@ -765,7 +765,7 @@ mod not_checked_line_per_case {
         let cases = [
             (Some(("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")), edit(&r, FILE), "detected dubious ownership in repository at "),
             (Some(("PATH", no_git)), edit(&r, FILE), "cannot run git: "),
-            (None, input("PreToolUse", "Edit", in_broken, broken.path()), "not a git repository"),
+            (None, input("PreToolUse", "Edit", in_broken, broken.path()), "not a git repository|gitfile does not point to a valid repository"),
         ];
         for (env, stdin, says) in cases {
             let mut vars = vec![("DOCBRAIN_SERVER_URL", url.as_str()), ("DOCBRAIN_API_KEY", KEY)];
@@ -775,7 +775,7 @@ mod not_checked_line_per_case {
             assert!(took < CAP, "the hook ran {took:?}");
             let line = text_of(&out).unwrap_or_else(|| panic!("{env:?} {says}: no line: {out:?}"));
             let reason = line.strip_prefix(&format!("{NOT}git failed (")).and_then(|l| l.strip_suffix(')'));
-            assert!(reason.is_some_and(|r| r.starts_with(says) && !r.contains('\n')), "{env:?}: {line}");
+            assert!(reason.is_some_and(|r| says.split('|').any(|said| r.starts_with(said)) && !r.contains('\n')), "{env:?}: {line}");
         }
         assert_eq!(counts(&r), ["git\t-", "git\t-", "git\t-"]);
         assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "a request was sent");

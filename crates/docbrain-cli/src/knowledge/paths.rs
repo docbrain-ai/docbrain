@@ -445,12 +445,13 @@ mod tests {
         let outside = tempfile::tempdir().unwrap();
         assert_eq!(tree_of(&outside.path().join("a.txt")), Ok(None), "outside every repository");
         // A `.git` file whose git directory is gone (a linked worktree or a submodule copied without it): git says
-        // "not a git repository: <where>", which is git failing, never "no work tree" (#1107 recheck M1).
+        // "not a git repository: <where>" (from 2.56 "gitfile does not point to a valid repository: <where>"), which is
+        // git failing, never "no work tree" (#1107 recheck M1).
         let broken = tempfile::tempdir().unwrap();
         std::fs::write(broken.path().join(".git"), format!("gitdir: {}\n", broken.path().join("gone").display())).unwrap();
         std::fs::write(broken.path().join("a.txt"), "a\n").unwrap();
         let failed = tree_of(&broken.path().join("a.txt"));
-        assert!(matches!(&failed, Err(line) if line.starts_with("not a git repository")), "{failed:?}");
+        assert!(matches!(&failed, Err(line) if line.contains(" repository: ")), "{failed:?}");
     }
 
     /// `has_remote` (#1107): any remote counts, whatever its name or host.
